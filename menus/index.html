@@ -880,6 +880,12 @@ body.storemode #shop .hint{font-size:13px}
 .cmenu>button.cur{font-weight:700;color:var(--accent)}
 .desrow .xdel{margin-left:auto}.desadd{margin-top:10px}.desadd input{flex:1;min-width:0;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);color:var(--ink)}
 .tpin{font-size:11px}
+.filtchip{display:flex;align-items:center;gap:2px;margin:2px 0 4px;max-width:100%}
+.filtchip .fcl{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--accent);background:var(--accent-soft,#E3EFEC);border-radius:999px 0 0 999px;padding:4px 6px 4px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.filtchip .fcx{all:unset;cursor:pointer;font-size:14px;line-height:1;color:var(--accent);background:var(--accent-soft,#E3EFEC);border-radius:0 999px 999px 0;padding:4px 10px 4px 6px}
+.filtchip .fcl:focus-visible,.filtchip .fcx:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mbar .reroll.filt{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.catrand{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.catrand small{flex:1 1 220px}
 .xrec.xcompact{display:flex;flex-direction:row;align-items:flex-start;gap:6px}.xrec.mainrec{border-top:0;padding-top:0}.mainrec .xdel{margin-top:1px}.xcompact .name{flex:1;min-width:0}
 .cmenu{position:absolute;z-index:60;overscroll-behavior:contain;min-width:230px;max-width:min(320px,calc(100vw - 16px));background:var(--surface,#fff);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.16);padding:6px;display:flex;flex-direction:column}
 .cmenu .cmh{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:6px 10px 4px}
@@ -1093,7 +1099,7 @@ html.ov-on .wishfab{display:none}
     </div>
     <div class="helpbox" id="helpBox" hidden>
       <p><b>Le planning</b> propose un plat pour chaque midi et chaque soir, en respectant les règles de votre groupe. Il est partagé : ce qu'un adulte change, tout le groupe le voit.</p>
-      <p><b>Sur un repas :</b> « Changer » pour un autre plat (au hasard, chaud, froid ou depuis le catalogue), la pastille 👤 pour le nombre de personnes, « ⋯ » pour manger les restes d’un repas au choix, une recette en plus ou supprimer le repas.</p>
+      <p><b>Sur un repas :</b> « Changer » pour un autre plat (au hasard, depuis le catalogue, ou au hasard avec un filtre : un pays, un ingrédient, une catégorie ; le 🎲 du repas tire ensuite dans ce filtre), la pastille 👤 pour le nombre de personnes, « ⋯ » pour manger les restes d’un repas au choix, une recette en plus ou supprimer le repas.</p>
       <p><b>Une erreur ?</b> « Annuler » défait la dernière modification ; « Revenir à la version d'ouverture » remet le planning tel qu'il était quand vous avez ouvert l'appli.</p>
     </div>
     <details class="wsettings" id="wsettings"><summary><span>⚙️ Règles et nombre de personnes</span><small id="wsetsum"></small></summary>
@@ -2126,7 +2132,7 @@ function fits(r,slot,used,plan){
   if(!r||!allowed(r,slot)||!r.for.includes(slot.kind)||used.has(r.id))return false;
   if(slot.when==="Midi"&&noSoupMidi()&&SOUP_RX.test(r.n))return false;
   if(seasonMode()===2&&seasonOf(r,MONTH()).s==="hors")return false;
-  const wt=W&&W.temp&&W.temp[slot.key];if(wt&&(r.temp||tempOf(r))!==wt)return false;
+  if(W&&!filtOk(r,slot.key))return false;
   const other=plan[slot.day+(slot.when==="Midi"?"s":"m")];
   if(other&&RB[other]&&RB[other].p===r.p&&r.p!=="vege")return false;
   if(other&&RB[other]&&starchVar()){const f=starchOf(r);if(f&&f===starchOf(RB[other]))return false}
@@ -2164,7 +2170,10 @@ function buildOld(mode){ // keep | default | seed | random
 const ROLLSEEN={};
 function rollPick(slot,used,plan,cur){
   const sk=S.cur+"|"+slot.key,seen=ROLLSEEN[sk]=ROLLSEEN[sk]||new Set();if(cur)seen.add(cur);
-  let c=R.filter(r=>fits(r,slot,used,plan));if(!c.length)c=R.filter(r=>allowed(r)&&r.for.includes(slot.kind));c=noRecent(c);
+  let c=R.filter(r=>fits(r,slot,used,plan));const fk=filtOf(slot.key);
+  if(!c.length)c=R.filter(r=>allowed(r)&&r.for.includes(slot.kind)&&filtOk(r,slot.key));
+  if(!c.length&&fk)c=R.filter(r=>allowed(r)&&filtOk(r,slot.key));
+  if(!c.length&&!fk)c=R.filter(r=>allowed(r)&&r.for.includes(slot.kind));c=noRecent(c);
   let pool=c.filter(r=>!seen.has(r.id));
   if(!pool.length){seen.clear();if(cur)seen.add(cur);pool=c.filter(r=>r.id!==cur)}
   if(!pool.length)return null;
@@ -2179,7 +2188,7 @@ function swap(key){
   const plan={...W.plan};delete plan[key];
   const id=rollPick(sl,used,plan,W.plan[key]);
   if(id){W.plan[key]=id;delete W.pin[key];save();renderAll();toast("Nouveau plat : "+RB[id].n)}
-  else toast("Pas d'autre recette compatible avec vos goûts");
+  else toast(filtOf(key)?"Aucune autre recette pour ce filtre : élargissez-le avec « Changer ▾ »":"Pas d'autre recette compatible avec vos goûts");
 }
 
 function cooks(){
@@ -2218,6 +2227,16 @@ const norm=s=>String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().re
 const QSTOP=new Set(["de","du","des","la","le","les","l","d","a","au","aux","et","en","un","une","the"]);
 const qWords=q=>norm(q).split(/[\s,;'’\-]+/).filter(w=>w&&!QSTOP.has(w)).map(w=>w.length>3?w.replace(/(s|x)$/,""):w);
 const qMatch=(q,text)=>{const t=norm(text),ws=qWords(q);return ws.every(w=>t.includes(w))};
+// Recherche dans le nom, le pays, la région et les ingrédients de la recette
+const _rtxt=new Map();const recTxt=r=>{let t=_rtxt.get(r.id);if(t==null){t=[r.n,r.pays,r.reg].concat(r.ing.map(([id])=>I[id]?I[id].n:"")).join(" · ");_rtxt.set(r.id,t)}return t};
+// Filtre gardé par repas : { q: recherche, f: filtres cochés } — le 🎲 du repas tire au sort dedans
+function filtOf(k){const x=W&&W.filt&&W.filt[k];if(x&&(x.q||(x.f&&x.f.length)))return x;const t=W&&W.temp&&W.temp[k];return t?{q:"",f:[t]}:null}
+function filtMatch(x,r){if(!x)return true;try{if(x.q&&!qMatch(x.q,recTxt(r)))return false;
+  const fam={};(x.f||[]).forEach(v=>(fam[catFam(v)]=fam[catFam(v)]||[]).push(v));
+  return Object.values(fam).every(vs=>vs.some(v=>v.startsWith("reg:")?r.reg===v.slice(4):(CATPRED[v]||(()=>true))(r)))}catch(e){return true}}
+const filtOk=(r,k)=>filtMatch(filtOf(k),r);
+function filtLabel(x){if(!x)return"";const L=Object.fromEntries(FILTERS);return (x.f||[]).map(v=>L[v]||v).concat(x.q?["« "+x.q.trim()+" »"]:[]).join(" · ")}
+function setFilt(k,x){W.filt=W.filt||{};if(W.temp)delete W.temp[k];if(x&&(x.q||(x.f&&x.f.length)))W.filt[k]={q:x.q||"",f:[...(x.f||[])]};else delete W.filt[k];if(!Object.keys(W.filt).length)delete W.filt}
 const shortName=r=>r.n.split(",")[0];
 const MONTH=()=>dayDate(S.cur||0,3).getMonth()+1;
 const tagAll=r=>(r.mine?'<span class="tag maison" title="Recette ajoutée par votre groupe">🏠 Maison</span>':"")+(seasonOf(r,MONTH()).s==="saison"?'<span class="tag saison" title="Légumes ou fruits de saison">🌱 De saison</span>':"")+((r.temp||tempOf(r))==="froid"?'<span class="tag froid" title="Se mange froid">❄️ Froid</span>':'<span class="tag chaud" title="Se mange chaud">🔥 Chaud</span>')+(r.simple?'<span class="tag simple">Tout simple</span>':"")+(r.tag==="plaisir"?'<span class="tag plaisir">Gourmand</span>':"")+(isLight(r)?'<span class="tag leger" title="400 kcal ou moins par portion">🪶 Léger</span>':"")+(isVege(r)?'<span class="tag vege">Végétarien</span>':"");
@@ -2383,15 +2402,16 @@ function renderWeek(){
       if(mode==="skip"||(NOTEED===sl.key&&!isKid()))body=noteBody(sl.key);
       else if(!r)body=`<span class="empty">Aucune recette compatible</span>`;
       else body=`${isRest?'<span class="restlab">Restes de '+slotLabel(SK[src])+'</span>':""}<div class="xrec xcompact mainrec"><button class="name" type="button" data-open="${src}">${esc(r.n)}${isFav(r.id)?' <span class="favdot" aria-label="Favori">♥</span>':""}</button>${!isRest&&!isKid()?`<button type="button" class="xdel" data-maindel="${sl.key}" aria-label="Retirer ${esc(r.n)}" title="${XS(sl.key).length?"Retirer cette recette":"Retirer cette recette (le repas sera supprimé)"}">×</button>`:""}</div>`+(!isRest?(()=>{const rs=SLOTS.filter(s=>s.key!==sl.key&&W.mode[s.key]==="rest"&&srcKey(s.key)===sl.key);return rs.length?`<span class="restfor">♻️ Faire plus : restes pour ${rs.map(s=>esc(slotLabel(s))).join(", ")} (${(n=>"+"+n+" portion"+(n>1?"s":""))(rs.reduce((t,s)=>t+ +PN(s),0))})</span>`:""})():"");
-      const tv=(W.temp||{})[sl.key],kid=isKid(),pc=W.pers&&W.pers[sl.key];
+      const fl=filtOf(sl.key),kid=isKid(),pc=W.pers&&W.pers[sl.key];
       const dk=!kid&&!isRest&&(mode==="skip"||r);
       return `<div class="meal ${mode==="skip"?(mealNote(sl.key)?"is-note":"is-off"):""} ${isRest?"is-rest":""}" ${dk?`data-dragkey="${sl.key}"`:""} ${isRest?`data-nodrop="1"`:""}>
-        <div class="when"><span>${dk&&mode!=="skip"?'<span class="grip" aria-hidden="true" title="Glisser sur un autre repas pour les échanger">⠿</span>':""}${sl.when}${tv?` <span class="tpin" title="Préférence pour ce repas">${tv==="chaud"?"🔥":"❄️"}</span>`:""}</span><span class="wr">${mode!=="skip"&&r&&slotOk(sl.key)?'<span class="okchip">✓ Validé</span>':""}${mode!=="skip"?`<button type="button" class="ppill${pc?" custom":""}" ${kid?"disabled":`data-cmenu="pers|${sl.key}"`} aria-label="${PN(sl)} ${XS(sl.key).length&&!isRest?"portions":"personnes"}, modifier" title="Nombre de personnes pour ce repas">👤 ${PN(sl)}</button>`:""}</span></div>
+        <div class="when"><span>${dk&&mode!=="skip"?'<span class="grip" aria-hidden="true" title="Glisser sur un autre repas pour les échanger">⠿</span>':""}${sl.when}</span><span class="wr">${mode!=="skip"&&r&&slotOk(sl.key)?'<span class="okchip">✓ Validé</span>':""}${mode!=="skip"?`<button type="button" class="ppill${pc?" custom":""}" ${kid?"disabled":`data-cmenu="pers|${sl.key}"`} aria-label="${PN(sl)} ${XS(sl.key).length&&!isRest?"portions":"personnes"}, modifier" title="Nombre de personnes pour ce repas">👤 ${PN(sl)}</button>`:""}</span></div>
         ${body}
+        ${fl&&mode!=="skip"&&!isRest?`<div class="filtchip"><button type="button" class="fcl" ${kid?"disabled":`data-pick="${sl.key}"`} title="Modifier le filtre">🎯 ${esc(filtLabel(fl))}</button>${kid?"":`<button type="button" class="fcx" data-filtx="${sl.key}" aria-label="Retirer le filtre de ce repas" title="Retirer le filtre">×</button>`}</div>`:""}
         ${mode!=="skip"&&!isRest?extraHTML(sl):""}
         ${mode!=="skip"&&r?desHTML(sl.key):""}
         ${mode!=="skip"&&r?`<div class="meta"><span class="num">≈ ${kcal(r)} kcal</span>${!isRest?tagHTML(r,2):""}</div>`:""}${r&&mode!=="skip"&&foyConf(r).length?`<span class="warnd" title="Contient : ${esc(conflictText(foyConf(r)))}">⚠ ${esc(conflictShort(foyConf(r)))}</span>`:""}
-        ${mode==="skip"?"":kid?(isRest?"":`<div class="mbar"><button class="chg" type="button" data-pick="${sl.key}">Proposer un autre plat</button></div>`):`<div class="mbar">${isRest?`<button class="chg" type="button" data-setmode="${sl.key}|cook">Cuisiner un plat</button>`:`<button class="chg" type="button" data-cmenu="chg|${sl.key}" aria-haspopup="menu">Changer <span aria-hidden="true">▾</span></button><button class="more reroll" type="button" data-reroll="${sl.key}" title="Un autre plat au hasard" aria-label="Un autre plat au hasard">🎲</button>`}<button class="more" type="button" data-cmenu="more|${sl.key}" aria-haspopup="menu" aria-label="Plus d'options pour ${DAYS[i].toLowerCase()} ${sl.when.toLowerCase()}" title="Plus d'options">⋯</button></div>`}</div>`;
+        ${mode==="skip"?"":kid?(isRest?"":`<div class="mbar"><button class="chg" type="button" data-pick="${sl.key}">Proposer un autre plat</button></div>`):`<div class="mbar">${isRest?`<button class="chg" type="button" data-setmode="${sl.key}|cook">Cuisiner un plat</button>`:`<button class="chg" type="button" data-cmenu="chg|${sl.key}" aria-haspopup="menu">Changer <span aria-hidden="true">▾</span></button><button class="more reroll${fl?" filt":""}" type="button" data-reroll="${sl.key}" title="${fl?"Au hasard : "+esc(filtLabel(fl)):"Un autre plat au hasard"}" aria-label="${fl?"Un autre plat au hasard, filtre : "+esc(filtLabel(fl)):"Un autre plat au hasard"}">🎲</button>`}<button class="more" type="button" data-cmenu="more|${sl.key}" aria-haspopup="menu" aria-label="Plus d'options pour ${DAYS[i].toLowerCase()} ${sl.when.toLowerCase()}" title="Plus d'options">⋯</button></div>`}</div>`;
     }).join("");
     return `<div class="day ${dayOff?"day-off":""} ${past.includes(i)?"day-past":""}"><div class="dayhead"><b>${d}</b><small>${dateOf(i)}</small></div>${meals}${tot?`<div class="daytotal">Midi + soir : <span class="num">≈ ${tot} kcal</span></div>`:""}</div>`;
   }).join("");
@@ -2427,13 +2447,14 @@ const FILTERS=[["all","Tout"],["fav","♥ Favoris"],["top","Mes mieux notées"],
 const CATPRED={fav:r=>isFav(r.id),top:r=>noteOf(r.id)>=4,ok:r=>allowed(r),plaisir:r=>r.tag==="plaisir",leger:r=>isLight(r),vege:r=>isVege(r),poisson:r=>isFish(r),viande:r=>!isVege(r)&&!isFish(r),rapide:r=>r.t<=25,simple:r=>!!r.simple,soupe:r=>SOUP_RX.test(r.n),chaud:r=>(r.temp||tempOf(r))==="chaud",froid:r=>(r.temp||tempOf(r))==="froid",saison:r=>seasonOf(r,MONTH()).s==="saison",cote:r=>!!r.cote};
 const catFam=v=>v.startsWith("reg:")?"reg":["vege","poisson","viande"].includes(v)?"prot":["chaud","froid"].includes(v)?"temp":v;
 function catMatches(r){
-  if(catQ&&!qMatch(catQ,r.n))return false;
+  if(catQ&&!qMatch(catQ,recTxt(r)))return false;
   const fam={};catF.forEach(v=>(fam[catFam(v)]=fam[catFam(v)]||[]).push(v));
   return Object.values(fam).every(vs=>vs.some(v=>v.startsWith("reg:")?r.reg===v.slice(4):(CATPRED[v]||(()=>true))(r)));
 }
 function catalogShell(sfx,key){
-  return `<div class="catbar"><input type="search" id="catq-${sfx}" data-catq="${sfx}" placeholder="Rechercher un plat ou un ingrédient" value="${esc(catQ)}" autocomplete="off">
-    <div class="seg" role="group" aria-label="Filtrer les recettes" id="catf-${sfx}"></div></div>
+  return `<div class="catbar"><input type="search" id="catq-${sfx}" data-catq="${sfx}" placeholder="Un plat, un ingrédient ou un pays : poulet, Italie, curry…" value="${esc(catQ)}" autocomplete="off">
+    <div class="seg" role="group" aria-label="Filtrer les recettes" id="catf-${sfx}"></div>
+    ${key&&key!=="__prop"?`<div class="catrand" id="catrand-${sfx}"></div>`:""}</div>
     ${key?mixSel("mix"+sfx,`<span class="mixname" id="mix${sfx}-name">${esc(RB["mix:steak.pates.ppc"].n)}</span><button class="btn primary sm" type="button" data-mixgo="mix${sfx}" data-choose="mix:steak.pates.ppc">Choisir</button>`):""}
     <div class="catlist" id="catlist-${sfx}"></div>`;
 }
@@ -2442,6 +2463,8 @@ function renderCatList(sfx,key){
   if(!fEl||!lEl)return;
   fEl.innerHTML=FILTERS.map(([v,l])=>`<button type="button" data-catf="${v}" data-sfx="${sfx}" aria-pressed="${v==="all"?!catF.size:catF.has(v)}">${l}</button>`).join("");
   const inWeek=new Set(cooks().map(c=>c.r.id));
+  const rb=document.getElementById("catrand-"+sfx);if(rb&&key&&SK[key]&&!isKid()){const n=randPool(key).length,on=catQ.trim()||catF.size;
+    rb.innerHTML=`<button type="button" class="btn primary" data-catrand="${key}" ${n?"":"disabled"}>🎲 Au hasard ${on?`parmi ces ${n} recette${n>1?"s":""}`:"dans tout le catalogue"}</button><small class="muted">${on?"Le filtre reste sur ce repas : le 🎲 de la carte tirera dedans.":"Choisissez un pays, un ingrédient ou une catégorie, puis lancez le dé."}</small>`}
   const list=R.filter(catMatches).sort((a,b)=>(allowed(b)-allowed(a))||(isFav(b.id)-isFav(a.id))||(noteOf(b.id)-noteOf(a.id))||(likes(b)-likes(a))||a.n.localeCompare(b.n,"fr"));
   lEl.innerHTML=list.length?list.map(r=>{
     const bad=r.ing.filter(([id])=>S.prefs[id]===-1).map(([id])=>I[id].n).concat(foyConf(r).map(([k,w])=>DIET_N[k].toLowerCase()+" ("+w.join(", ")+")")).concat(qBlock(r,"all")?[qBlock(r,"all")]:[]);
@@ -2454,9 +2477,11 @@ function renderCatList(sfx,key){
   }).join(""):'<p class="muted">Aucune recette ne correspond. Essayez un autre mot ou un autre filtre.</p>';
   ART.hydrate(lEl);
 }
+// Recettes tirables pour un repas avec le filtre en cours du catalogue
+function randPool(key){const sl=SK[key];let c=R.filter(r=>catMatches(r)&&!r.cote&&allowed(r,sl));const k2=c.filter(r=>r.for.includes(sl.kind));return k2.length?k2:c}
 function openCatalog(key){
   catKey=key;const sl=SK[key];
-  catQ="";catF.clear();ov.innerHTML=`<article class="rcard catcard"><button class="close" type="button" data-close>Fermer</button>
+  catQ="";catF.clear();{const x=W.filt&&W.filt[key]||filtOf(key);if(x&&key!=="__prop"){catQ=x.q||"";(x.f||[]).forEach(v=>catF.add(v))}}ov.innerHTML=`<article class="rcard catcard"><button class="close" type="button" data-close>Fermer</button>
     <div class="rhead"><small>${DAYS[sl.day]} ${dateOf(sl.day)} · ${sl.when} · ${PN(sl)} pers.</small><h3>Choisir un plat</h3></div>${catalogShell("m",key)}</article>`;
   ov.hidden=false;renderCatList("m",key);
   const q=document.getElementById("catq-m");try{q.focus({preventScroll:true})}catch(e){}
@@ -3100,6 +3125,11 @@ document.addEventListener("click",e=>{
   const tp=e.target.closest("[data-temp]");if(tp){const [k,t]=tp.dataset.temp.split("|");W.temp=W.temp||{};const on=W.temp[k]!==t;if(on)W.temp[k]=t;else delete W.temp[k];
     const r=RB[W.plan[k]];if(on&&r&&(r.temp||tempOf(r))!==t){delete W.pin[k];return swap(k)}save();renderAll();toast(on?(t==="chaud"?"🔥 Ce repas sera chaud":"❄️ Ce repas sera froid")+" : « Au hasard » en tient compte":"Chaud ou froid : peu importe");return}
   const s=e.target.closest("[data-swap]");if(s)return swap(s.dataset.swap);
+  const cr=e.target.closest("[data-catrand]");if(cr&&!isKid()){const k=cr.dataset.catrand,sl=SK[k];let pool=randPool(k);
+    const used=new Set(SLOTS.filter(s=>s.key!==k&&W.plan[s.key]).map(s=>W.plan[s.key]));const fresh=noRecent(pool.filter(r=>!used.has(r.id)&&r.id!==W.plan[k]));if(fresh.length)pool=fresh;
+    if(!pool.length){toast("Aucune recette pour ce filtre");return}
+    const id=pool[Math.floor(Math.random()*pool.length)].id;setFilt(k,{q:catQ,f:[...catF]});
+    W.plan[k]=id;delete W.pin[k];build("keep");closeModal();renderAll();toast("🎲 "+RB[id].n+(filtOf(k)?" · filtre gardé pour ce repas":""));return}
   const ch=e.target.closest("[data-choose]");
   if(ch&&catKey){const id=ch.dataset.choose,k=catKey;W.plan[k]=id;W.pin[k]=1;delete W.mode[k];build("keep");closeModal();renderAll();toast(RB[id].n+" au menu de "+slotLabel(SK[k]));return}
   const vw=e.target.closest("[data-view]");
@@ -3135,16 +3165,16 @@ document.getElementById("nextW").addEventListener("click",()=>goWeek(S.cur+1));
 let _regenArm=0;
 document.getElementById("regen").addEventListener("click",e=>{const go=()=>{W.pin={};build("random");renderAll();toast("Nouvelle semaine générée · « Annuler » pour revenir")};if(W.valid)askInline(e.currentTarget,"Le planning est validé. Tout remplacer ?",go);else go()});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-reroll]");if(!b||isKid())return;e.preventDefault();swap(b.dataset.reroll)});
+document.addEventListener("click",e=>{const x=e.target.closest("[data-filtx]");if(!x||isKid())return;e.preventDefault();if(typeof CM!=="undefined"&&CM.close)try{CM.close()}catch(_){}setFilt(x.dataset.filtx,null);save();renderAll();toast("Filtre retiré : le 🎲 tire de nouveau dans tout le catalogue")});
 // ---------- Menus des cartes : « Changer », « ⋯ » et personnes ----------
 const CM=(()=>{let el=null,cur=null;
   function close(){if(!el)return;el.remove();el=null;if(cur&&cur.btn)cur.btn.setAttribute("aria-expanded","false");cur=null}
-  function html(kind,k){const sl=SK[k],mode=W.mode[k]||"cook",tv=(W.temp||{})[k],r=RB[W.plan[k]];
+  function html(kind,k){const sl=SK[k],mode=W.mode[k]||"cook",fl=filtOf(k),r=RB[W.plan[k]];
     if(kind==="chg")return `<div class="cmh">Changer le plat</div>
-      <button type="button" role="menuitem" data-mact="swap|${k}">🎲 Un autre plat au hasard</button>
-      <button type="button" role="menuitem" data-mact="hot|${k}">🔥 Au hasard, un plat chaud</button>
-      <button type="button" role="menuitem" data-mact="cold|${k}">❄️ Au hasard, un plat froid</button>
+      <button type="button" role="menuitem" data-mact="swap|${k}">🎲 Un autre plat au hasard${fl?` <small class="muted">(${esc(filtLabel(fl))})</small>`:""}</button>
+      <button type="button" role="menuitem" data-pick="${k}">🎯 Au hasard avec un filtre <small class="muted">(pays, ingrédient, catégorie)</small></button>
       <button type="button" role="menuitem" data-pick="${k}">📖 Choisir dans le catalogue</button>
-      ${tv?`<button type="button" role="menuitem" data-mact="anytemp|${k}">↺ Chaud ou froid : peu importe <small class="muted">(ce repas est réglé sur ${tv})</small></button>`:""}`;
+      ${fl?`<button type="button" role="menuitem" data-filtx="${k}">✕ Retirer le filtre <small class="muted">(${esc(filtLabel(fl))})</small></button>`:""}`;
     if(kind==="more"){const rc=restCands(k),curSrc=mode==="rest"?srcKey(k):null,shown=rc.slice(0,4);if(curSrc&&curSrc!==k&&!shown.includes(curSrc))shown.push(curSrc);
       const restItems=shown.map(s=>`<button type="button" role="menuitem" class="cmsub ${s===curSrc?"cur":""}" data-mact="rest|${k}" data-src="${s}">♻️ Restes du ${esc(slotLabel(SK[s]))} <small class="muted">· ${esc(shortName(RB[W.plan[s]]))}</small>${s===curSrc?" ✓":""}</button>`).join("");
       return `<div class="cmh">${esc(slotLabel(sl))}</div>
@@ -3190,7 +3220,7 @@ document.addEventListener("click",e=>{
     if(a==="swap")return swap(k);
     if(a==="xchg"){swapMeals(k,k.slice(0,-1)+(k.endsWith("m")?"s":"m"));return}
     if(a==="hot"||a==="cold"){const t=a==="hot"?"chaud":"froid";W.temp=W.temp||{};W.temp[k]=t;delete W.pin[k];swap(k);toast((t==="chaud"?"🔥 Plat chaud":"❄️ Plat froid")+" pour "+slotLabel(sl)+" : gardé pour les prochains tirages");return}
-    if(a==="anytemp"){if(W.temp)delete W.temp[k];save();renderAll();toast("Chaud ou froid : peu importe");return}
+    if(a==="anytemp"){setFilt(k,null);save();renderAll();toast("Filtre retiré");return}
     if(a==="rest"){const s=ma.dataset.src;setMode(k,"rest");if(s&&SK[s]){W.rsrc=W.rsrc||{};W.rsrc[k]=s}build("keep");renderAll();const src=srcKey(k);if(src&&src!==k&&RB[W.plan[src]])toast("♻️ "+slotLabel(sl)+" : restes du "+slotLabel(SK[src]));return}
     if(a==="cook"){setMode(k,a);build("keep");renderAll();return}
     if(a==="note"){NOTEED=k;renderAll();setTimeout(()=>{const i=document.querySelector(`[data-noteform="${k}"] input`);if(i)i.focus()},30);return}
@@ -3289,7 +3319,7 @@ document.getElementById("copyList").addEventListener("click",()=>{
 });
 
 // ---------- Propositions : écran du planning ----------
-const KIDBLOCK="[data-cmenu],[data-reroll],[data-mact],[data-setmode],[data-okslot],[data-wvalid],[data-temp],[data-swap],[data-skip],[data-unskip],[data-pers],[data-def],#regen,#reset,#restLunch,[data-padd],[data-pdel],[data-pdiet],[data-pref],#clearPrefs";
+const KIDBLOCK="[data-catrand],[data-filtx],[data-cmenu],[data-reroll],[data-mact],[data-setmode],[data-okslot],[data-wvalid],[data-temp],[data-swap],[data-skip],[data-unskip],[data-pers],[data-def],#regen,#reset,#restLunch,[data-padd],[data-pdel],[data-pdiet],[data-pref],#clearPrefs";
 const KIDMSG="Profil Enfant : propose plutôt un plat, un adulte validera.";
 document.addEventListener("click",e=>{if(isKid()&&e.target.closest(KIDBLOCK)&&!e.target.closest(".ck")){e.preventDefault();e.stopImmediatePropagation();toast(KIDMSG)}},true);
 document.addEventListener("change",e=>{if(isKid()&&e.target.closest("[data-mode],[data-pname],[data-pnote]")){e.stopImmediatePropagation();toast(KIDMSG);renderAll()}},true);
