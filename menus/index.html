@@ -1013,6 +1013,9 @@ body.storemode #shop .hint{font-size:13px}
 .wvalid.ok{border-color:var(--accent);background:var(--accent-soft)}
 .wvalid.warn{border-color:var(--warm);background:var(--warm-soft)}
 .wvalid small{display:inline-block;margin-top:2px}
+.wvalid .draftbar{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px dashed var(--line,#e5e0d5);font-size:.92em}
+.draftchip{display:inline-block;margin:0 4px;font-size:.8em;line-height:1;cursor:help}
+.kidmode .draftchip,.kidmode [data-dropdrafts]{display:none!important}
 .when .wr{display:inline-flex;align-items:center;gap:6px}
 .okbtn{font:inherit;font-size:11px;padding:2px 8px;border-radius:999px;border:1px dashed var(--accent,#1E5B5E);background:transparent;color:var(--accent,#1E5B5E);cursor:pointer;text-transform:none;letter-spacing:0}
 .okchip,.okchip button{font:inherit;font-size:11px;padding:2px 8px;border-radius:999px;background:#e3f2e5;color:#23633a;border:0;font-weight:600;text-transform:none;letter-spacing:0}
@@ -1502,6 +1505,39 @@ const CLOUD=(()=>{
     write(LP,P);write(LA,A);
     write("menus.foyer",shared.foyer||{});write("menus.invites",shared.invites||{});write("menus.receptions",shared.receptions||{});write("menus.panier",shared.panier||{});write("menus.propositions",shared.propositions||{});write("menus.config",shared.config||{});write("menus.votes",shared.votes||{});write("menus.mesrecettes",shared.mesrecettes||{});
   }
+  // Brouillons : dans un groupe, un repas changé ici n'est partagé qu'une fois validé (repas ou semaine).
+  // Tant qu'il ne l'est pas, les autres membres continuent de voir la version partagée, et on garde
+  // notre version sur cet appareil. Les champs suivent le repas : plat, mode, recettes ajoutées, épingle, envies du dé.
+  const DF=["plan","mode","extra","pin","filt"];
+  const sSig=(w,k)=>J([((w&&w.mode)||{})[k]||"cook",((w&&w.plan)||{})[k]||"",(((w&&w.extra)||{})[k]||[]).map(x=>x.id)]);
+  const wSig=w=>Object.keys(Object.assign({},(w&&w.plan)||{},(w&&w.mode)||{})).sort().map(k=>sSig(w,k)).join("~");
+  let SIGF=null; // signatures exactes de l'appli (fournies à init)
+  const fullSig=(w,k)=>SIGF?SIGF.slot(w,k):sSig(w,k),fullWeek=w=>SIGF?SIGF.week(w):wSig(w);
+  function draftKeys(bw,mw){
+    if(!bw||!mw)return [];
+    const v=mw.valid;if(v&&v.sig===fullWeek(mw))return [];
+    const keys=new Set();[bw,mw].forEach(w=>["plan","mode","extra"].forEach(f=>Object.keys(w[f]||{}).forEach(k=>keys.add(k))));
+    const ok=mw.ok||{};
+    return [...keys].filter(k=>sSig(bw,k)!==sSig(mw,k)&&!(ok[k]&&ok[k].sig===fullSig(mw,k)));
+  }
+  function setField(w,f,k,v){if(v===undefined){if(w[f]){delete w[f][k];}}else{w[f]=w[f]||{};w[f][k]=clone(v)}}
+  // Version à publier : les repas en brouillon reprennent leur valeur partagée
+  function publishable(base,shared){
+    const out=clone(shared),bw=(base&&base.weeks)||{},drafts={};
+    Object.keys(out.weeks||{}).forEach(w=>{
+      const ks=draftKeys(bw[w],out.weeks[w]);if(!ks.length)return;
+      drafts[w]={};const x=out.weeks[w],b=bw[w];
+      ks.forEach(k=>{drafts[w][k]={};DF.forEach(f=>{drafts[w][k][f]=((shared.weeks[w][f])||{})[k];setField(x,f,k,(b[f]||{})[k])})});
+      if(b.edit)x.edit=clone(b.edit);else delete x.edit;
+    });
+    return {pub:out,drafts};
+  }
+  function withDrafts(shared,drafts){
+    const out=clone(shared);
+    Object.entries(drafts).forEach(([w,ks])=>{const x=out.weeks&&out.weeks[w];if(!x)return;
+      Object.entries(ks).forEach(([k,vals])=>DF.forEach(f=>setField(x,f,k,vals[f])))});
+    return out;
+  }
   // Fusion à trois : on garde ce qui a changé ici depuis la dernière synchro, le reste vient du serveur
   function mergeMap(b,m,t){
     b=b||{};m=m||{};t=t||{};const out=clone(t);
@@ -1570,14 +1606,15 @@ const CLOUD=(()=>{
         else pFinal=merge(JSON.parse(acc.lastP),pLocal,pServer);
         if(inGroup)SHARED_KEYS.forEach(k=>delete pFinal[k]);
         // Partagé
-        let sFinal=null;
+        let sFinal=null,drafts={};
         if(inGroup){
           const sServer=st.shared.data||{};
           const sBase=acc.baseGid===st.group.id&&acc.base?acc.base:null;
-          sFinal=sBase?merge(sBase,L.shared,sServer):clone(sServer);
+          if(sBase){const pd=publishable(sBase,L.shared);drafts=pd.drafts;sFinal=merge(sBase,pd.pub,sServer)}
+          else sFinal=clone(sServer);
           SHARED_KEYS.forEach(k=>{sFinal[k]=sFinal[k]||{}});
         }
-        applyLocal(pFinal,inGroup?sFinal:Object.fromEntries(SHARED_KEYS.map(k=>[k,pFinal[k]||{}])));
+        applyLocal(pFinal,inGroup?withDrafts(sFinal,drafts):Object.fromEntries(SHARED_KEYS.map(k=>[k,pFinal[k]||{}])));
         if(J(pFinal)!==J(pServer)){const r=await api("PUT","/perso",{data:pFinal});acc.pv=r.version;}
         acc.lastP=J(pFinal);
         if(inGroup){
@@ -1707,7 +1744,12 @@ const CLOUD=(()=>{
   window.addEventListener("online",()=>{if(acc)sync()});
   return {
     enabled,
-    init(h){hooks=Object.assign(hooks,h||{});paintBtn();if(acc)sync();},
+    init(h){hooks=Object.assign(hooks,h||{});if(h&&h.sig)SIGF=h.sig;paintBtn();if(acc)sync();},
+    // Repas de la semaine w modifiés ici mais pas encore partagés (en attente de validation)
+    drafts(w,week){if(!enabled||!acc||!acc.group||!acc.base||acc.baseGid!==acc.group.id)return [];return draftKeys(((acc.base.weeks)||{})[w],week)},
+    // Remettre la version partagée sur les repas en brouillon
+    dropDrafts(w,week){if(!acc||!acc.base)return 0;const b=((acc.base.weeks)||{})[w];if(!b)return 0;const ks=draftKeys(b,week);
+      ks.forEach(k=>DF.forEach(f=>setField(week,f,k,(b[f]||{})[k])));if(ks.length){if(b.edit)week.edit=clone(b.edit);else delete week.edit}return ks.length},
     changed(){schedule()},
     get account(){return acc},
     switchGroup,
@@ -2287,12 +2329,18 @@ const liveSlots=()=>SLOTS.filter(s=>(W.mode[s.key]||"cook")!=="skip"&&W.plan[s.k
 function whenTxt(t){const d=new Date(t),now=new Date(),same=d.toDateString()===now.toDateString();
   const h=d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
   return same?"aujourd'hui à "+h:d.toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"})+" à "+h}
+const myDrafts=()=>{try{return CLOUD.drafts(S.cur,W)||[]}catch(e){return []}};
 function okChip(k){
+  if(!slotOk(k)&&canValidate()&&myDrafts().includes(k))return `<span class="draftchip" title="Ce changement n'est visible que par vous. Validez le repas pour le partager au groupe.">non partagé</span><button type="button" class="okbtn" data-okslot="${k}" title="Valider ce repas et le partager">Valider</button>`;
   if(slotOk(k)){const o=W.ok[k];return `<span class="okchip" title="Validé${o.by?" par "+esc(o.by):""}">${canValidate()?`<button type="button" data-okslot="${k}" aria-label="Retirer la validation de ce repas">✓ Validé</button>`:"✓ Validé"}</span>`}
   return canValidate()?`<button type="button" class="okbtn" data-okslot="${k}" title="Valider ce repas">Valider</button>`:`<span class="okwait" title="Pas encore validé par un adulte">à valider</span>`;
 }
 function renderValid(){
-  const el=document.getElementById("wvalid");if(!el)return;
+  const el=document.getElementById("wvalid");if(!el)return;renderValid0(el);
+  const dr=isKid()?[]:myDrafts();
+  if(dr.length){const n=dr.length;el.insertAdjacentHTML("beforeend",`<div class="draftbar"><span>🔒 <b>${n} repas modifié${n>1?"s":""} visible${n>1?"s":""} seulement par vous</b> · validez-${n>1?"les":"le"} pour ${n>1?"les":"le"} partager au groupe.</span><button type="button" class="btn sm" data-dropdrafts>Annuler mes changements</button></div>`)}
+}
+function renderValid0(el){
   const live=liveSlots(),n=live.filter(s=>slotOk(s.key)).length,ed=W.edit;
   const edTxt=ed&&ed.at?`<small class="muted">Dernière modification : ${ed.by?esc(ed.by)+", ":""}${whenTxt(ed.at)}</small>`:"";
   if(weekOk()){
@@ -2314,6 +2362,7 @@ function setValid(on){
 }
 document.addEventListener("click",e=>{
   const v=e.target.closest("[data-wvalid]");if(v){if(isKid())return;setValid(v.dataset.wvalid==="on");return}
+  const dd=e.target.closest("[data-dropdrafts]");if(dd){if(isKid())return;askInline(dd,"Revenir à la version partagée du groupe ?",()=>{let n=0;try{n=CLOUD.dropDrafts(S.cur,W)}catch(_){}_seen=weekSig(W);save();renderAll();toast(n?"Changements annulés : vous voyez la version du groupe":"Rien à annuler")});return}
   const o=e.target.closest("[data-okslot]");if(o){if(isKid())return;const k=o.dataset.okslot;W.ok=W.ok||{};
     if(slotOk(k)){delete W.ok[k];toast("Validation retirée")}else{W.ok[k]={sig:slotSig(W,k),by:meName(),at:Date.now()};toast("Repas validé")}
     _seen=weekSig(W);save();renderWeek();return}
@@ -2411,7 +2460,7 @@ function renderWeek(){
       const fl=filtOf(sl.key),kid=isKid(),pc=W.pers&&W.pers[sl.key];
       const dk=!kid&&!isRest&&(mode==="skip"||r);
       return `<div class="meal ${mode==="skip"?(mealNote(sl.key)?"is-note":"is-off"):""} ${isRest?"is-rest":""}" ${dk?`data-dragkey="${sl.key}"`:""} ${isRest?`data-nodrop="1"`:""}>
-        <div class="when"><span>${dk&&mode!=="skip"?'<span class="grip" aria-hidden="true" title="Glisser sur un autre repas pour les échanger">⠿</span>':""}${sl.when}</span><span class="wr">${mode!=="skip"&&r&&slotOk(sl.key)?'<span class="okchip">✓ Validé</span>':""}${mode!=="skip"?`<button type="button" class="ppill${pc?" custom":""}" ${kid?"disabled":`data-cmenu="pers|${sl.key}"`} aria-label="${PN(sl)} ${XS(sl.key).length&&!isRest?"portions":"personnes"}, modifier" title="Nombre de personnes pour ce repas">👤 ${PN(sl)}</button>`:""}</span></div>
+        <div class="when"><span>${dk&&mode!=="skip"?'<span class="grip" aria-hidden="true" title="Glisser sur un autre repas pour les échanger">⠿</span>':""}${sl.when}</span><span class="wr">${mode!=="skip"&&r&&slotOk(sl.key)?'<span class="okchip">✓ Validé</span>':""}${!kid&&!slotOk(sl.key)&&myDrafts().includes(sl.key)?'<span class="draftchip" title="Visible seulement par vous : validez ce repas pour le partager au groupe" aria-label="Non partagé">🔒</span>':""}${mode!=="skip"?`<button type="button" class="ppill${pc?" custom":""}" ${kid?"disabled":`data-cmenu="pers|${sl.key}"`} aria-label="${PN(sl)} ${XS(sl.key).length&&!isRest?"portions":"personnes"}, modifier" title="Nombre de personnes pour ce repas">👤 ${PN(sl)}</button>`:""}</span></div>
         ${body}
         ${fl&&mode!=="skip"&&!isRest?`<div class="filtchip"><button type="button" class="fcl" ${kid?"disabled":`data-dice="${sl.key}"`} title="Le dé de ce repas tire parmi : ${esc(filtLabel(fl))}. Toucher pour changer.">🎲 ${esc(filtLabel(fl))}</button>${kid?"":`<button type="button" class="fcx" data-filtx="${sl.key}" aria-label="Remettre le dé à zéro" title="Remettre le dé à zéro">×</button>`}</div>`:""}
         ${mode!=="skip"&&!isRest?extraHTML(sl):""}
@@ -3171,7 +3220,7 @@ document.addEventListener("change",e=>{
 document.getElementById("prevW").addEventListener("click",()=>goWeek(S.cur-1));
 document.getElementById("nextW").addEventListener("click",()=>goWeek(S.cur+1));
 let _regenArm=0;
-document.getElementById("regen").addEventListener("click",e=>{const go=()=>{W.pin={};build("random");renderAll();toast("Nouvelle semaine générée · « Annuler » pour revenir")};if(W.valid)askInline(e.currentTarget,"Le planning est validé. Tout remplacer ?",go);else go()});
+document.getElementById("regen").addEventListener("click",e=>{const nOk=liveSlots().filter(s=>slotOk(s.key)).length;const go=all=>{W.pin={};if(all){W.ok={};delete W.valid}build("random");renderAll();toast("Nouvelle semaine générée"+(nOk&&!all?" · "+nOk+" repas validé"+(nOk>1?"s":"")+" conservé"+(nOk>1?"s":""):"")+" · « Annuler » pour revenir")};if(weekOk())askInline(e.currentTarget,"Le planning est validé. Tout remplacer, y compris les repas validés ?",()=>go(true));else go(false)});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-reroll]");if(!b||isKid())return;e.preventDefault();swap(b.dataset.reroll)});
 document.addEventListener("click",e=>{const x=e.target.closest("[data-filtx]");if(!x||isKid())return;e.preventDefault();if(typeof CM!=="undefined"&&CM.close)try{CM.close()}catch(_){}setFilt(x.dataset.filtx,null);save();renderAll();toast("Dé sans envies : il tire de nouveau dans tout le catalogue")});
 // ---------- Menus des cartes : « Changer », « ⋯ » et personnes ----------
@@ -3500,7 +3549,7 @@ function placeProp(pid,w,key,how){
   const back=S.cur;if(!S.weeks[w]){useWeek(w);useWeek(back)}
   const wk=S.weeks[w];const before=JSON.stringify({plan:wk.plan[key],pin:(wk.pin||{})[key],mode:(wk.mode||{})[key],extra:(wk.extra||{})[key]});
   withWeek(w,()=>{if(how==="add"){W.extra=W.extra||{};(W.extra[key]=W.extra[key]||[]).push({id:p.recipe,n:PN(SK[key])})}
-    else{W.plan[key]=p.recipe;W.pin[key]=1;delete W.mode[key];build("keep")}save()});
+    else{W.plan[key]=p.recipe;W.pin[key]=1;delete W.mode[key];build("keep")}W.ok=W.ok||{};W.ok[key]={sig:slotSig(W,key),by:meName(),at:Date.now()};save()});
   p.status="ok";p.assigned={w,key,how};p.decidedBy=meUser();p.decidedAt=Date.now();propsWrite(all);
   BOARD.sel=null;BOARD.drop=null;renderAll();
   toastUndo(`${shortName(RB[p.recipe])} ${how==="add"?"ajouté à":"au menu :"} ${slotDate(w,key)}`,()=>{const b=JSON.parse(before),all2=propsRead(),p2=all2[pid];
@@ -3564,7 +3613,7 @@ document.addEventListener("click",e=>{
     const pwk=S.weeks[pw]&&S.weeks[pw].plan||{};propose({type:slot&&pwk[slot]?"modif":"plat",recipe:ps.dataset.propsend,week:pw,slot:slot||null,msg});closeModal();renderProps();toast("Proposition envoyée aux adultes");return}
   const pd=e.target.closest("[data-propdel]");if(pd){const all=propsRead();delete all[pd.dataset.propdel];propsWrite(all);renderProps();return}
   const ok=e.target.closest("[data-propok]");if(ok){const id=ok.dataset.propok,all=propsRead(),p=all[id];if(!p)return;const st=PICK["pa-"+id];if(!st||!st.key)return;const w=st.w,key=st.key;delete PICK["pa-"+id];
-    useWeek(w);W.plan[key]=p.recipe;W.pin[key]=1;delete W.mode[key];build("keep");save();
+    useWeek(w);W.plan[key]=p.recipe;W.pin[key]=1;delete W.mode[key];build("keep");W.ok=W.ok||{};W.ok[key]={sig:slotSig(W,key),by:meName(),at:Date.now()};save();
     p.status="ok";p.assigned={w,key};p.decidedBy=meUser();p.decidedAt=Date.now();propsWrite(all);renderAll();toast(RB[p.recipe].n+" au menu : "+slotDate(w,key));return}
   const no=e.target.closest("[data-propno]");if(no){const id=no.dataset.propno,all=propsRead(),p=all[id];if(!p)return;const reason=(prompt("Une raison pour "+(p.byName||"l'enfant")+" ? (facultatif)")||"").trim().slice(0,140);
     p.status="non";p.reason=reason;p.decidedBy=meUser();p.decidedAt=Date.now();propsWrite(all);renderProps();toast("Proposition refusée");return}
@@ -3684,7 +3733,9 @@ function buildCfg(mode){
   for(const sl of SLOTS){
     if(srcKey(sl.key)!==sl.key){plan[sl.key]=W.plan[sl.key]||null;continue}
     let cur=keepish?W.plan[sl.key]:mode==="default"?DEFAULT[sl.key]:null;
-    const pinned=keepish&&W.pin[sl.key]&&RB[cur];
+    // « Nouvelle semaine » / règles : les repas déjà validés ne bougent pas
+    const vok=(mode==="random"||mode==="cfg")&&slotOk(sl.key)&&RB[W.plan[sl.key]];if(vok)cur=W.plan[sl.key];
+    const pinned=(keepish&&W.pin[sl.key]&&RB[cur])||vok;
     const th=mode!=="keep"?themeAt(sl.key):null;
     if(pinned)locked.add(sl.key);
     else if(th){const p=THEMES[th.t][2];if(!(cur&&RB[cur]&&p(RB[cur])&&fits(RB[cur],sl,used,plan)))cur=pickC(sl,used,plan,rand,avoid,p,C,ever)||cur;locked.add(sl.key)}
@@ -4085,7 +4136,7 @@ if(!S.def||S.def.midi==null){const o=S.def||{};S.def={midi:o.l2||2,soir:o.fam||4
   try{if(location.hash==="#admin"&&isSuper()&&document.getElementById("v-admin").hidden)route()}catch(e){}
   if(sig0&&S.cur===cur0&&weekSig(W)!==sig0){const ed=W.edit;toast(ed&&ed.by&&ed.by!==meName()?"Planning mis à jour par "+ed.by:"Planning mis à jour")}
 }
-CLOUD.init({apply:reloadFromStorage});
+CLOUD.init({apply:reloadFromStorage,sig:{slot:slotSig,week:weekSig}});
 
 // Bouton retour du téléphone : ferme la fenêtre ouverte (recette, catalogue, mode cuisine…) au lieu de quitter la page
 (()=>{let depth=0,popping=false;
