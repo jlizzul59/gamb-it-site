@@ -1521,6 +1521,22 @@ const CLOUD=(()=>{
     return [...keys].filter(k=>sSig(bw,k)!==sSig(mw,k)&&!(ok[k]&&ok[k].sig===fullSig(mw,k)));
   }
   function setField(w,f,k,v){if(v===undefined){if(w[f]){delete w[f][k];}}else{w[f]=w[f]||{};w[f][k]=clone(v)}}
+  // Quand un autre membre vient de publier (validé) un repas ou toute la semaine, sa version l'emporte
+  // sur nos brouillons pour ces repas : on les abandonne, pour que tout le monde voie le même menu.
+  function dropStale(base,local,server,force){
+    const bw=(base&&base.weeks)||{},tw=(server&&server.weeks)||{},out=clone(local);let n=0;
+    Object.keys(out.weeks||{}).forEach(w=>{
+      const b=bw[w],t=tw[w],m=out.weeks[w];if(!b||!t||!m)return;
+      const ks=draftKeys(b,m);if(!ks.length)return;
+      const newWeekValid=t.valid&&(force||J(t.valid)!==J(b.valid))&&t.valid.sig===fullWeek(t);
+      ks.forEach(k=>{
+        const changed=sSig(t,k)!==sSig(b,k),o=(t.ok||{})[k],newOk=o&&J(o)!==J((b.ok||{})[k])&&o.sig===fullSig(t,k);
+        if(newWeekValid||changed||newOk){DF.forEach(f=>setField(m,f,k,(b[f]||{})[k]));n++}
+      });
+      if(newWeekValid){m.valid=clone(t.valid);m.ok=Object.assign({},m.ok||{},clone(t.ok||{}))}
+    });
+    return {local:out,n};
+  }
   // Version à publier : les repas en brouillon reprennent leur valeur partagée
   function publishable(base,shared){
     const out=clone(shared),bw=(base&&base.weeks)||{},drafts={};
@@ -1610,7 +1626,7 @@ const CLOUD=(()=>{
         if(inGroup){
           const sServer=st.shared.data||{};
           const sBase=acc.baseGid===st.group.id&&acc.base?acc.base:null;
-          if(sBase){const pd=publishable(sBase,L.shared);drafts=pd.drafts;sFinal=merge(sBase,pd.pub,sServer)}
+          if(sBase){let fix1=false;try{fix1=!localStorage.getItem("menus.draftfix1");localStorage.setItem("menus.draftfix1","1")}catch(_){}const ds=dropStale(sBase,L.shared,sServer,fix1);if(ds.n)L.shared=ds.local;const pd=publishable(sBase,L.shared);drafts=pd.drafts;sFinal=merge(sBase,pd.pub,sServer)}
           else sFinal=clone(sServer);
           SHARED_KEYS.forEach(k=>{sFinal[k]=sFinal[k]||{}});
         }
