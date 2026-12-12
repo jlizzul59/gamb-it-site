@@ -213,6 +213,7 @@ body.dnd-on,body.dnd-on *{cursor:grabbing!important}
 .tag{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .tag.leger{border-color:transparent;background:#E6F0F7;color:#245A80}@media(prefers-color-scheme:dark){.tag.leger{background:#1D2E3A;color:#9CC8E8}}
 .tag.plaisir{border-color:transparent;background:var(--warm-soft);color:var(--warm)}
+.tag.prot{border-color:transparent;background:#E4ECF7;color:#2D5A8C}
 .tag.vege{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
 .empty{color:var(--bad);font-size:13px}
 
@@ -1180,6 +1181,7 @@ html.ov-on .wishfab{display:none}
 <script src="cote.js?v=20261113a"></script>
 <script src="desserts.js?v=20261110a"></script>
 <script src="extra.js?v=20261115e"></script>
+<script src="recettes-plus2.js?v=20261212a"></script>
 <script src="corrections.js?v=20261120b"></script>
 <script src="catalogue.js?v=20261120a"></script>
 <script>
@@ -2168,6 +2170,10 @@ function useWeek(w){
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const kcal=r=>Math.round(r.ing.reduce((a,[id,q])=>a+q*I[id].k,0));
 const LIGHT=400,isLight=r=>!r.cote&&kcal(r)<=LIGHT;
+// Protéines par portion (recettes-plus2.js fournit les grammes par unité d'ingrédient)
+const protG=r=>Math.round((r.ing||[]).reduce((a,[id,q])=>a+q*((window.MENUS_PROT||{})[id]||0),0));
+// « Protéiné » : au moins 30 g de protéines par portion (10 g pour un dessert) et au moins 30 % des calories (20 % pour un dessert)
+const isProt=r=>{if(r.cote)return false;const g=protG(r),k=kcal(r)||1;return r.dessert?g>=10&&g*4/k>=.2:g>=30&&g*4/k>=.3};
 let FOY=[];function loadFoy(){FOY=Object.values(dread("foyer")).filter(p=>(p.r||[]).length);try{qState().P.forEach(p=>{if((p.r||[]).length)FOY.push({nom:p.nom||voterName(p.u),r:p.r})})}catch(e){}}
 const foyConf=r=>conflicts(r,I,FOY);
 const allowed=(r,slot)=>r.ing.every(([id])=>S.prefs[id]!==-1)&&!foyConf(r).length&&!cfgBanned(r)&&!qBlock(r,qCls(slot));
@@ -2303,9 +2309,9 @@ function filtLabel(x){if(!x)return"";const L=Object.fromEntries(FILTERS);return 
 function setFilt(k,x){W.filt=W.filt||{};if(W.temp)delete W.temp[k];if(x&&(x.q||(x.f&&x.f.length)))W.filt[k]={q:x.q||"",f:[...(x.f||[])]};else delete W.filt[k];if(!Object.keys(W.filt).length)delete W.filt}
 const shortName=r=>r.n.split(",")[0];
 const MONTH=()=>dayDate(S.cur||0,3).getMonth()+1;
-const tagAll=r=>(r.mine?'<span class="tag maison" title="Recette ajoutée par votre groupe">🏠 Maison</span>':"")+(seasonOf(r,MONTH()).s==="saison"?'<span class="tag saison" title="Légumes ou fruits de saison">🌱 De saison</span>':"")+((r.temp||tempOf(r))==="froid"?'<span class="tag froid" title="Se mange froid">❄️ Froid</span>':'<span class="tag chaud" title="Se mange chaud">🔥 Chaud</span>')+(r.simple?'<span class="tag simple">Tout simple</span>':"")+(r.tag==="plaisir"?'<span class="tag plaisir">Gourmand</span>':"")+(isLight(r)?'<span class="tag leger" title="400 kcal ou moins par portion">🪶 Léger</span>':"")+(isVege(r)?'<span class="tag vege">Végétarien</span>':"");
+const tagAll=r=>(r.mine?'<span class="tag maison" title="Recette ajoutée par votre groupe">🏠 Maison</span>':"")+(seasonOf(r,MONTH()).s==="saison"?'<span class="tag saison" title="Légumes ou fruits de saison">🌱 De saison</span>':"")+((r.temp||tempOf(r))==="froid"?'<span class="tag froid" title="Se mange froid">❄️ Froid</span>':'<span class="tag chaud" title="Se mange chaud">🔥 Chaud</span>')+(r.simple?'<span class="tag simple">Tout simple</span>':"")+(r.tag==="plaisir"?'<span class="tag plaisir">Gourmand</span>':"")+(isLight(r)?'<span class="tag leger" title="400 kcal ou moins par portion">🪶 Léger</span>':"")+(isProt(r)?`<span class="tag prot" title="Environ ${protG(r)} g de protéines par portion">💪 Protéiné</span>`:"")+(isVege(r)?'<span class="tag vege">Végétarien</span>':"");
 // Carte compacte : les étiquettes les plus utiles d'abord (« chaud » est la règle, on ne l'affiche pas)
-const TAGPRIO=["maison","froid","leger","simple","vege","plaisir","saison"];
+const TAGPRIO=["maison","froid","leger","prot","simple","vege","plaisir","saison"];
 const tagHTML=(r,max)=>{const h=tagAll(r);if(!max)return h;const m=(h.match(/<span class="tag[^>]*>.*?<\/span>/g)||[]).map(x=>[TAGPRIO.indexOf((x.match(/class="tag (\w+)/)||[])[1]),x]).filter(x=>x[0]>=0).sort((a,b)=>a[0]-b[0]);return m.slice(0,max).map(x=>x[1]).join("")};
 const dateOf=i=>dayDate(S.cur,i).toLocaleDateString("fr-FR",{day:"numeric",month:"short"});
 
@@ -2499,7 +2505,7 @@ function recipeHTML(c,modal){
   const bt=BC[r.id].t;
   return `<article class="rcard">${modal?'<button class="close" type="button" data-close>Fermer ×</button>':""}
     <div class="rhead"><small>${DAYS[c.sl.day]} ${dateOf(c.sl.day)} · ${c.sl.when}${extra.length?" + restes "+extra.map(slotLabel).join(", "):""}</small><h3>${esc(r.n)}</h3>
-    <div class="rfacts"><span>${esc(r.pays)}</span><span>${r.t} min</span><span class="num">≈ ${kcal(r)} kcal / portion</span><span class="num" title="Estimation, prix moyens en supermarché">≈ ${euro(costPortion(r))} / portion</span>${tagHTML(r)}</div>${seasonOf(r,MONTH()).s==="hors"?`<p class="seasonnote">Hors saison en ${MOIS[MONTH()-1]} : ${esc(seasonOutTxt(r,MONTH()))}.</p>`:""}
+    <div class="rfacts"><span>${esc(r.pays)}</span><span>${r.t} min</span><span class="num">≈ ${kcal(r)} kcal / portion</span>${protG(r)>=10?`<span class="num" title="Estimation">≈ ${protG(r)} g de protéines</span>`:""}<span class="num" title="Estimation, prix moyens en supermarché">≈ ${euro(costPortion(r))} / portion</span>${tagHTML(r)}</div>${seasonOf(r,MONTH()).s==="hors"?`<p class="seasonnote">Hors saison en ${MOIS[MONTH()-1]} : ${esc(seasonOutTxt(r,MONTH()))}.</p>`:""}
     <div class="avis" data-avis="${r.id}">${avisInner(r.id)}</div>
     <div class="famvote"><span class="muted small">L'avis de la famille :</span> <span data-votebox="${r.id}">${voteHTML(r.id)}</span></div>
     ${foyConf(r).length?`<div class="warnbox" style="margin-top:10px">Attention, contient : ${esc(conflictText(foyConf(r)))}</div>`:""}
@@ -2513,9 +2519,9 @@ function renderRecipes(){const cs=cooks();const el=document.getElementById("recl
 
 // ---------- Catalogue ----------
 let catQ="",catF=new Set(),catKey=null;
-const FILTERS=[["all","Tout"],["fav","♥ Favoris"],["top","Mes mieux notées"],["ok","Compatibles avec mes goûts"],["plaisir","Gourmand"],["leger","🪶 Léger"],["vege","Végétarien"],["poisson","Poisson"],["viande","Viande"],["rapide","25 min ou moins"],["simple","Tout simple"],["soupe","Soupes"],["saison","🌱 De saison"],["chaud","🔥 Chaud"],["froid","❄️ Froid"],["cote","🥫 Sauces & à-côtés"]].concat(REGIONS.map(g=>["reg:"+g,g]));
+const FILTERS=[["all","Tout"],["fav","♥ Favoris"],["top","Mes mieux notées"],["ok","Compatibles avec mes goûts"],["plaisir","Gourmand"],["leger","🪶 Léger"],["prot","💪 Protéiné"],["vege","Végétarien"],["poisson","Poisson"],["viande","Viande"],["rapide","25 min ou moins"],["simple","Tout simple"],["soupe","Soupes"],["saison","🌱 De saison"],["chaud","🔥 Chaud"],["froid","❄️ Froid"],["cote","🥫 Sauces & à-côtés"]].concat(REGIONS.map(g=>["reg:"+g,g]));
 // Filtres cumulables : ET entre familles, OU dans une même famille (Végétarien ou Poisson, Asie ou Italie…)
-const CATPRED={fav:r=>isFav(r.id),top:r=>noteOf(r.id)>=4,ok:r=>allowed(r),plaisir:r=>r.tag==="plaisir",leger:r=>isLight(r),vege:r=>isVege(r),poisson:r=>isFish(r),viande:r=>!isVege(r)&&!isFish(r),rapide:r=>r.t<=25,simple:r=>!!r.simple,soupe:r=>SOUP_RX.test(r.n),chaud:r=>(r.temp||tempOf(r))==="chaud",froid:r=>(r.temp||tempOf(r))==="froid",saison:r=>seasonOf(r,MONTH()).s==="saison",cote:r=>!!r.cote};
+const CATPRED={fav:r=>isFav(r.id),top:r=>noteOf(r.id)>=4,ok:r=>allowed(r),plaisir:r=>r.tag==="plaisir",leger:r=>isLight(r),prot:r=>isProt(r),vege:r=>isVege(r),poisson:r=>isFish(r),viande:r=>!isVege(r)&&!isFish(r),rapide:r=>r.t<=25,simple:r=>!!r.simple,soupe:r=>SOUP_RX.test(r.n),chaud:r=>(r.temp||tempOf(r))==="chaud",froid:r=>(r.temp||tempOf(r))==="froid",saison:r=>seasonOf(r,MONTH()).s==="saison",cote:r=>!!r.cote};
 const catFam=v=>v.startsWith("reg:")?"reg":["vege","poisson","viande"].includes(v)?"prot":["chaud","froid"].includes(v)?"temp":v;
 function catMatches(r){
   if(catQ&&!qMatch(catQ,recTxt(r)))return false;
@@ -3097,7 +3103,7 @@ const MINE=(()=>{
   document.addEventListener("submit",e=>{if(e.target.closest("[data-mineform]")){e.preventDefault();save()}else if(e.target.closest("[data-mineimp]")){e.preventDefault();const u=document.getElementById("mineUrl").value.trim();if(u)doImport(u)}});
   return {render,parseLine,doImport};
 })();
-function openRecipeAny(id){const r=RB[id];if(!r)return;ov.innerHTML=`<article class="rcard"><button class="close" type="button" data-close>Fermer ×</button><div class="rhead"><small>${esc(r.pays||"")} · ${r.t} min</small><h3>${esc(r.n)}</h3><div class="rfacts"><span class="num">≈ ${kcal(r)} kcal / portion</span><span class="num">≈ ${euro(costPortion(r))} / portion</span>${tagHTML(r)}</div></div>
+function openRecipeAny(id){const r=RB[id];if(!r)return;ov.innerHTML=`<article class="rcard"><button class="close" type="button" data-close>Fermer ×</button><div class="rhead"><small>${esc(r.pays||"")} · ${r.t} min</small><h3>${esc(r.n)}</h3><div class="rfacts"><span class="num">≈ ${kcal(r)} kcal / portion</span>${protG(r)>=10?`<span class="num" title="Estimation">≈ ${protG(r)} g de protéines</span>`:""}<span class="num">≈ ${euro(costPortion(r))} / portion</span>${tagHTML(r)}</div></div>
   <div class="rbody"><div><h4>Ingrédients (${r.y>1?r.y+" personnes":"1 personne"})</h4><ul class="ings">${r.ing.map(([i,q])=>`<li><span class="num">${fmt(q*(r.y||1),I[i].u,false)}</span><span>${esc(I[i].n)}</span></li>`).join("")}</ul></div><div><h4>Préparation</h4><ol class="steps">${r.st.map(t=>`<li>${esc(t)}</li>`).join("")}</ol></div></div></article>`;ov.hidden=false}
 
 // ---------- Rappels : notifications planifiées, réglables et désactivables ----------
@@ -3691,6 +3697,7 @@ const THEMES={
  simple:["🍳","Tout simple",r=>!!r.simple],
  gourmand:["😋","Gourmand",r=>r.tag==="plaisir"],
  leger:["🪶","Léger",r=>isLight(r)],
+ prot:["💪","Protéiné",r=>isProt(r)],
  monde:["🌍","Tour du monde",r=>!!r.reg&&r.reg!=="France"],
  asie:["🥢","Asiatique",r=>r.reg==="Asie"],
  mexique:["🌮","Mexicain",r=>r.pays==="Mexique"],
@@ -3704,6 +3711,7 @@ const CATS2=[
  {k:"red",ic:"🥩",lab:"Viande rouge",min:"redmin",max:"redmax",top:7,pred:r=>isRed(r),note:"bœuf, agneau, veau"},
  {k:"soup",ic:"🥣",lab:"Soupe le soir",min:"soup",max:"soupmax",top:7,pred:r=>isSoup(r)},
  {k:"leger",ic:"🪶",lab:"Repas léger",min:"leger",max:"legermax",top:14,pred:r=>isLight(r),note:"400 kcal ou moins par portion"},
+ {k:"prot",ic:"💪",lab:"Repas protéiné",min:"prot",max:"protmax",top:14,pred:r=>isProt(r),note:"30 g de protéines ou plus par portion"},
  {k:"simple",ic:"🍳",lab:"Tout simple en semaine",min:"simple",max:"simplemax",top:10,pred:r=>!!r.simple},
  {k:"froid",ic:"❄️",lab:"Repas froid",min:"froid",max:"froidmax",top:7,pred:r=>(r.temp||tempOf(r))==="froid"},
  {k:"fav",ic:"♥",lab:"Favoris",min:"fav",max:"favmax",top:7,pred:r=>isFav(r.id)}

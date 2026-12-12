@@ -46,11 +46,11 @@ nav.tabs .plusbtn:hover:not([aria-current="page"]){background:var(--accent-soft)
 .sharesheet h3{margin:0 0 10px;padding-right:90px}.sharesheet .close{position:absolute;top:14px;right:14px}
 </style>
 <title>Le tour du monde en cuisine</title>
-<meta name="description" content="Plus de 1 000 recettes de 135 pays, à filtrer par ingrédient et à ajouter au planning de la semaine.">
+<meta name="description" content="Plus de 1 400 recettes de 135 pays, à filtrer par ingrédient et à ajouter au planning de la semaine.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="gamb-it-apps.fr">
 <meta property="og:image" content="https://gamb-it-apps.fr/menus/tnc-og-image.png"><meta property="og:title" content="Le tour du monde en cuisine">
-<meta property="og:description" content="Plus de 1 000 recettes de 135 pays, à filtrer par ingrédient et à ajouter au planning de la semaine.">
+<meta property="og:description" content="Plus de 1 400 recettes de 135 pays, à filtrer par ingrédient et à ajouter au planning de la semaine.">
 <link rel="canonical" href="https://gamb-it-apps.fr/menus/recettes.html">
 <meta property="og:url" content="https://gamb-it-apps.fr/menus/recettes.html">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -658,6 +658,7 @@ html.ov-on .wishfab{display:none}
 <script src="cote.js?v=20261113a"></script>
 <script src="desserts.js?v=20261110a"></script>
 <script src="extra.js?v=20261115e"></script>
+<script src="recettes-plus2.js?v=20261212a"></script>
 <script src="corrections.js?v=20261120b"></script>
 <script src="airfryer.js?v=20261117a"></script>
 <script src="catalogue.js?v=20261120a"></script>
@@ -1422,6 +1423,9 @@ const GROUP_ORDER=["Viandes","Poissons & crevettes","Œufs & légumineuses","Lé
 const isVege=r=>!r.ing.some(([id])=>I[id].c==="Viandes"||I[id].c==="Poissons & crevettes");
 const kcal=r=>Math.round(r.ing.reduce((a,[id,q])=>a+q*I[id].k,0));
 const LIGHT=400,isLight=r=>!r.cote&&kcal(r)<=LIGHT;
+const protG=r=>Math.round((r.ing||[]).reduce((a,[id,q])=>a+q*((window.MENUS_PROT||{})[id]||0),0));
+// « Protéiné » : au moins 30 g de protéines par portion (10 g pour un dessert) et au moins 30 % des calories (20 % pour un dessert)
+const isProt=r=>{if(r.cote)return false;const g=protG(r),k=kcal(r)||1;return r.dessert?g>=10&&g*4/k>=.2:g>=30&&g*4/k>=.3};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const norm=s=>String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/œ/g,"oe").replace(/æ/g,"ae");
 // Recherche « like » : chaque mot tapé doit se retrouver quelque part (accents, majuscules et pluriels ignorés)
@@ -1463,7 +1467,7 @@ const foyConf=r=>conflicts(r,I,FOY);
 const AF=window.MENUS_AIRFRYER||{};
 const afTip=r=>{if(!r)return "";if(AF[r.id])return AF[r.id];const m=/^mix:([a-z]+)\.([a-z]+)/.exec(r.id||"");if(!m)return "";const a=[];if(m[1]==="pane")a.push("Poisson pané : 200 °C, 10-12 min, retourné à mi-cuisson.");if(m[1]==="cordon")a.push("Cordon bleu : 190 °C, 12-15 min, retourné à mi-cuisson.");if(m[2]==="frites")a.push("Frites surgelées : 200 °C, 12-15 min en secouant à mi-cuisson.");if(m[2]==="sautees")a.push("Pommes de terre en dés : 200 °C, 18 min en secouant 2 fois.");return a.join(" ")};
 const AF_TAG='<span class="tag airf" title="Adaptée à l\'air fryer">💨 Air fryer</span>';
-const QUICK=[["foyer","Compatible avec le groupe",r=>!foyConf(r).length&&!cfgBanned(r)],["fav","♥ Favoris",r=>isFav(r.id)],["top","Mes notes ≥ 4",r=>noteOf(r.id)>=4],["vege","Végétarien",r=>isVege(r)],["plaisir","Gourmand",r=>r.tag==="plaisir"],["leger","🪶 Léger",r=>isLight(r)],["simple","Tout simple",r=>r.simple],["airfryer","💨 Air fryer",r=>!!afTip(r)],["soupe","Soupes",r=>SOUP_RX.test(r.n)],["saison","🌱 De saison",r=>seasonOf(r,new Date().getMonth()+1).s==="saison"],["chaud","🔥 Chaud",r=>(r.temp||tempOf(r))==="chaud"],["froid","❄️ Froid",r=>(r.temp||tempOf(r))==="froid"],["rapide","≤ 25 min",r=>r.t<=25],["emporter","Midi à emporter",r=>r.for.includes("l2")],["leger","< 400 kcal",r=>kcal(r)<400]];
+const QUICK=[["foyer","Compatible avec le groupe",r=>!foyConf(r).length&&!cfgBanned(r)],["fav","♥ Favoris",r=>isFav(r.id)],["top","Mes notes ≥ 4",r=>noteOf(r.id)>=4],["vege","Végétarien",r=>isVege(r)],["plaisir","Gourmand",r=>r.tag==="plaisir"],["leger","🪶 Léger",r=>isLight(r)],["prot","💪 Protéiné",r=>isProt(r)],["simple","Tout simple",r=>r.simple],["airfryer","💨 Air fryer",r=>!!afTip(r)],["soupe","Soupes",r=>SOUP_RX.test(r.n)],["saison","🌱 De saison",r=>seasonOf(r,new Date().getMonth()+1).s==="saison"],["chaud","🔥 Chaud",r=>(r.temp||tempOf(r))==="chaud"],["froid","❄️ Froid",r=>(r.temp||tempOf(r))==="froid"],["rapide","≤ 25 min",r=>r.t<=25],["emporter","Midi à emporter",r=>r.for.includes("l2")],["leger","< 400 kcal",r=>kcal(r)<400]];
 const has=(r,id)=>r.ing.some(([x])=>x===id);
 // Desserts : fruits, saison, chocolat, niveau de calories (un seul à la fois)
 const isFruitD=r=>r.ing.some(([id])=>I[id].c==="Fruits")||/fruit|pomme|poire|fraise|framboise|banane|cerise|abricot|p[êe]che|citron|orange|mangue|ananas|figue|prune|rhubarbe|myrtille|kiwi|melon/i.test(r.n);
@@ -1541,7 +1545,7 @@ function render(){
     if(r.dessert)return dCard(r);
     const main=r.ing.filter(([id])=>I[id].r!=="pl"&&!BASICS.has(id)).map(([id])=>sel[id]===1?`<mark>${esc(I[id].n.toLowerCase())}</mark>`:esc(I[id].n.toLowerCase())).join(", ");
     return `<div class="card" data-r="${r.id}"><div class="ph" style="background:${ART.BG[r.reg]}"></div>
-      <div class="bd"><div class="ctop"><span class="where tag">${esc(r.pays)}</span><span class="cbtnr">${wishBtn(r.id)}${favBtn(r.id)}</span></div><button type="button" class="cname" data-r="${r.id}">${esc(r.n)}</button>${frigo&&q&&_fs[r.id]?`<span class="frigohit">🧊 Utilise ${_fs[r.id].n}/${_fs[r.id].of} : ${esc(_fs[r.id].hit.join(", "))}</span>`:""}${foyConf(r).length?`<span class="warnd" title="Contient : ${esc(conflictText(foyConf(r)))}">⚠ ${esc(conflictShort(foyConf(r)))}</span>`:""}<span class="cmeta">${starsShow(r.id)}<span class="num">≈ ${kcal(r)} kcal</span><span>${r.t} min</span>${seasonOf(r,new Date().getMonth()+1).s==="saison"?'<span class="tag saison">🌱 De saison</span>':""}${(r.temp||tempOf(r))==="froid"?'<span class="tag froid">❄️ Froid</span>':'<span class="tag chaud">🔥 Chaud</span>'}${r.simple?'<span class="tag vege">Tout simple</span>':""}${afTip(r)?AF_TAG:""}${r.tag==="plaisir"?'<span class="tag plaisir">Gourmand</span>':""}${isLight(r)?'<span class="tag leger" title="400 kcal ou moins par portion">🪶 Léger</span>':""}${isVege(r)?'<span class="tag vege">Végétarien</span>':""}</span><span class="cing">${main}</span>${cartBtn(r.id)}</div></div>`;
+      <div class="bd"><div class="ctop"><span class="where tag">${esc(r.pays)}</span><span class="cbtnr">${wishBtn(r.id)}${favBtn(r.id)}</span></div><button type="button" class="cname" data-r="${r.id}">${esc(r.n)}</button>${frigo&&q&&_fs[r.id]?`<span class="frigohit">🧊 Utilise ${_fs[r.id].n}/${_fs[r.id].of} : ${esc(_fs[r.id].hit.join(", "))}</span>`:""}${foyConf(r).length?`<span class="warnd" title="Contient : ${esc(conflictText(foyConf(r)))}">⚠ ${esc(conflictShort(foyConf(r)))}</span>`:""}<span class="cmeta">${starsShow(r.id)}<span class="num">≈ ${kcal(r)} kcal</span>${isProt(r)?`<span class="num" title="Protéines par portion (estimation)">💪 ${protG(r)} g</span>`:""}<span>${r.t} min</span>${seasonOf(r,new Date().getMonth()+1).s==="saison"?'<span class="tag saison">🌱 De saison</span>':""}${(r.temp||tempOf(r))==="froid"?'<span class="tag froid">❄️ Froid</span>':'<span class="tag chaud">🔥 Chaud</span>'}${r.simple?'<span class="tag vege">Tout simple</span>':""}${afTip(r)?AF_TAG:""}${r.tag==="plaisir"?'<span class="tag plaisir">Gourmand</span>':""}${isLight(r)?'<span class="tag leger" title="400 kcal ou moins par portion">🪶 Léger</span>':""}${isVege(r)?'<span class="tag vege">Végétarien</span>':""}</span><span class="cing">${main}</span>${cartBtn(r.id)}</div></div>`;
   }).join("")+(_all.length>res.length?`<button type="button" class="moreres" data-moreres>Voir plus de recettes (${_all.length-res.length} de plus)</button>`:""):`<div class="none"><b>Aucune recette avec cette combinaison.</b><br>Retirez un ingrédient, un filtre ou changez de région.</div>`);
   ART.hydrate(document.getElementById("results"));moreObs();
 }
@@ -1550,7 +1554,7 @@ function render(){
 function dCard(r){const main=r.ing.filter(([id])=>I[id].r!=="pl").map(([id])=>sel[id]===1?`<mark>${esc(I[id].n.toLowerCase())}</mark>`:esc(I[id].n.toLowerCase())).join(", "),lv=DLEV(r);
   return `<div class="card" data-r="${r.id}"><div class="ph" style="background:${DBG[r.dt]||ART.BG.Dessert}"></div>
     <div class="bd"><div class="ctop"><span class="where tag">${esc(DTL[r.dt]||"Dessert")}</span><span class="cbtnr">${wishBtn(r.id)}${favBtn(r.id)}</span></div><button type="button" class="cname" data-r="${r.id}">${esc(r.n)}</button>${frigo&&q&&_fs[r.id]?`<span class="frigohit">🧊 Utilise ${_fs[r.id].n}/${_fs[r.id].of} : ${esc(_fs[r.id].hit.join(", "))}</span>`:""}${foyConf(r).length?`<span class="warnd" title="Contient : ${esc(conflictText(foyConf(r)))}">⚠ ${esc(conflictShort(foyConf(r)))}</span>`:""}
-    <span class="cmeta">${starsShow(r.id)}<span class="num">≈ ${kcal(r)} kcal</span><span>${r.t} min</span>${r.w?`<span title="Temps de repos en plus">+ ${esc(r.w)}</span>`:""}${isFruitD(r)&&seasonOf(r,new Date().getMonth()+1).s==="saison"?'<span class="tag saison">🌱 De saison</span>':""}${r.nc?'<span class="tag froid">❄️ Sans cuisson</span>':""}${afTip(r)?AF_TAG:""}${lv==="dl"?'<span class="tag leger" title="180 kcal ou moins par portion">🪶 Léger</span>':lv==="dg"?'<span class="tag plaisir" title="Plus de 320 kcal par portion">🧁 Gourmand</span>':""}${r.mine?'<span class="tag vege">Maison</span>':""}</span><span class="cing">${main}</span>${cartBtn(r.id)}</div></div>`}
+    <span class="cmeta">${starsShow(r.id)}<span class="num">≈ ${kcal(r)} kcal</span>${isProt(r)?`<span class="num" title="Protéines par portion (estimation)">💪 ${protG(r)} g</span>`:""}<span>${r.t} min</span>${r.w?`<span title="Temps de repos en plus">+ ${esc(r.w)}</span>`:""}${isFruitD(r)&&seasonOf(r,new Date().getMonth()+1).s==="saison"?'<span class="tag saison">🌱 De saison</span>':""}${r.nc?'<span class="tag froid">❄️ Sans cuisson</span>':""}${afTip(r)?AF_TAG:""}${lv==="dl"?'<span class="tag leger" title="180 kcal ou moins par portion">🪶 Léger</span>':lv==="dg"?'<span class="tag plaisir" title="Plus de 320 kcal par portion">🧁 Gourmand</span>':""}${r.mine?'<span class="tag vege">Maison</span>':""}</span><span class="cing">${main}</span>${cartBtn(r.id)}</div></div>`}
 
 // ---------- planning partagé (même site) ----------
 function planner(){try{return JSON.parse(localStorage.getItem("semainier.v3")||"null")}catch(e){return null}}
@@ -1658,7 +1662,7 @@ function openRecipe(id){
     <button class="close" type="button" data-close>Fermer ×</button>
     <div class="hd" style="background:${r.dessert?DBG[r.dt]||ART.BG.Dessert:ART.BG[r.reg]};color:${DARKREG.has(r.reg)?"#fff":"#16292B"}"><div class="tt"><small>${r.dessert?"Dessert · "+esc(DTL[r.dt]||""):esc(r.pays)+" · "+esc(r.reg)}</small><h3>${esc(r.n)}</h3></div></div>
     <div class="in">
-      <div class="facts"><span>${r.t} min</span>${r.w?`<span>+ ${esc(r.w)}</span>`:""}<span class="num">≈ ${kcal(r)} kcal / portion</span>${r.dessert?(DLEV(r)==="dl"?'<span class="tag leger">🪶 Léger</span>':DLEV(r)==="dg"?'<span class="tag plaisir">🧁 Gourmand</span>':"")+(r.nc?'<span class="tag froid">❄️ Sans cuisson</span>':""):(r.tag==="plaisir"?'<span class="tag plaisir">Gourmand</span>':"")+(isLight(r)?'<span class="tag leger" title="400 kcal ou moins par portion">🪶 Léger</span>':"")+(isVege(r)?'<span class="tag vege">Végétarien</span>':"")}
+      <div class="facts"><span>${r.t} min</span>${r.w?`<span>+ ${esc(r.w)}</span>`:""}<span class="num">≈ ${kcal(r)} kcal / portion</span>${protG(r)>=10?`<span class="num" title="Estimation">≈ ${protG(r)} g de protéines</span>`:""}${r.dessert?(DLEV(r)==="dl"?'<span class="tag leger">🪶 Léger</span>':DLEV(r)==="dg"?'<span class="tag plaisir">🧁 Gourmand</span>':"")+(r.nc?'<span class="tag froid">❄️ Sans cuisson</span>':""):(r.tag==="plaisir"?'<span class="tag plaisir">Gourmand</span>':"")+(isLight(r)?'<span class="tag leger" title="400 kcal ou moins par portion">🪶 Léger</span>':"")+(isVege(r)?'<span class="tag vege">Végétarien</span>':"")}
         <span class="serv">Portions <button type="button" class="sb" data-s="-1" aria-label="Une portion de moins">−</button><b class="num" id="servN">${servings}</b><button type="button" class="sb" data-s="1" aria-label="Une portion de plus">+</button></span></div>
       ${r.shared?"":`<div class="avis" data-avis="${r.id}">${avisInner(r.id)}</div>`}
       ${(()=>{const m=new Date().getMonth()+1,ss=seasonOf(r,m);return ss.s==="saison"?`<p class="seasonnote" style="color:#3F7A1F;background:#EEF6E6">🌱 De saison en ${MOIS[m-1]}.</p>`:ss.s==="hors"?`<p class="seasonnote">Hors saison en ${MOIS[m-1]} : ${esc(seasonOutTxt(r,m))}.</p>`:""})()}
