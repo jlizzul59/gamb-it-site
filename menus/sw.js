@@ -1,5 +1,5 @@
 // Service worker de Think’n’Cook : fonctionne hors ligne et affiche les rappels.
-const VERSION = "semainier-2026-12-24a";
+const VERSION = "semainier-2026-12-24b";
 const CORE = ["./", "index.html", "recettes.html", "recevoir.html", "recettes-plus.js?v=20261109b", "desserts.js?v=20261110a", "cuisine.js?v=20261120a", "cote.js?v=20261113a", "extra.js?v=20261115e", "recettes-plus2.js?v=20261212a", "corrections.js?v=20261120b", "catalogue.js?v=20261120a", "fonts/fonts.css?v=1", "airfryer.js?v=20261117a", "manifest.webmanifest", "tnc-icon-192.png", "tnc-icon-512.png"];
 
 self.addEventListener("install", (e) => {

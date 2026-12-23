@@ -3162,7 +3162,7 @@ function renderPast(){
   const past=isPastW();v.classList.toggle("ispast",past);box.hidden=!past;if(!past){box.innerHTML="";return}
   box.innerHTML=`<div class="pastbar"><span>📖 <b>Semaine passée</b> · en lecture seule. Cliquez sur un plat pour revoir sa recette${isKid()?"":", ou reprenez tout le menu pour la semaine en cours"}.</span></div>`+histWeekHTML(S.cur,true)+`<p class="pastmore"><a class="lnk" href="#historique">Voir toutes les semaines passées</a></p>`;
 }
-document.addEventListener("click",e=>{if(e.target.closest("[data-pastnow]"))goWeek(NOWW())});
+document.addEventListener("click",e=>{if(e.target.closest("[data-pastnow]"))goWeek(NOWW());const h=e.target.closest("[data-hopen]");if(h){e.preventDefault();openRecipeAny(h.dataset.hopen)}});
 // Dans une vue liée à la semaine, une semaine passée ne se modifie pas : on revient à la semaine en cours
 window.addEventListener("hashchange",()=>{const h=(location.hash||"").slice(1);if(isPastW()&&["courses","batch","recettes"].includes(h)){useWeek(NOWW());renderAll()}});
 
@@ -3178,7 +3178,7 @@ function histWeekHTML(w,noTitle){const x=S.weeks[w],t=weekRange(w),ok=x.valid&&x
     const rows=ORDER.map(i=>{const cell=wh=>{const k=i+wh,m=(x.mode||{})[k]||"cook";if(m==="skip")return x.note&&x.note[k]?esc(x.note[k]):'<span class="muted">—</span>';
         const r=RB[x.plan[k]];if(!r)return '<span class="muted">—</span>';
         const xs=((x.extra||{})[k]||[]).map(e=>RB[e.id]).filter(Boolean);
-        const ln=y=>`<a class="hlink" href="recettes.html#r=${encodeURIComponent(y.id)}">${esc(shortName(y))}</a>`;
+        const ln=y=>`<a class="hlink" href="#" data-hopen="${esc(y.id)}">${esc(shortName(y))}</a>`;
         return ln(r)+(xs.length?" + "+xs.map(ln).join(" + "):"")+(m==="rest"?' <span class="muted">(restes)</span>':"")};
       return `<tr><th>${DAYS[i]} <small>${dayDate(w,i).getDate()}</small></th><td>${cell("m")}</td><td>${cell("s")}</td></tr>`}).join("");
     return `<article class="hweek"><header>${noTitle?"":`<h3>${t[0].toUpperCase()+t.slice(1)}</h3>`}${ok?`<span class="mb adm">✅ Validé${x.valid.by?" par "+esc(x.valid.by):""}</span>`:""}${isKid()?"":`<button type="button" class="btn sm" data-hreuse="${w}">Reprendre ce menu</button>`}</header>
@@ -3391,13 +3391,14 @@ document.getElementById("uncheck").addEventListener("click",e=>{const btn=e.curr
   askInline(btn,`Décocher ${keys.length} article${keys.length>1?"s":""} ?`,()=>{const wk=S.cur;keys.forEach(k=>delete W.checked[k]);save();renderShop();
     toastUndo(`${keys.length} article${keys.length>1?"s":""} décoché${keys.length>1?"s":""}`,()=>{if(S.cur!==wk)return;keys.forEach(k=>W.checked[k]=1);save();renderShop();toast("Coches remises")})})});
 // Mode magasin : gros caractères, ce qui est pris descend, synchronisation plus fréquente
+function exitStore(){if(!document.body.classList.contains("storemode"))return;document.body.classList.remove("storemode");try{window._storeLock&&window._storeLock.release()}catch(_){}window._storeLock=null;renderShop()}
 document.getElementById("storeMode").addEventListener("click",()=>{document.body.classList.add("storemode");renderShop();window.scrollTo(0,0);try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>{window._storeLock=l}).catch(()=>{})}catch(e){}});
 document.addEventListener("click",e=>{
-  if(e.target.closest("#storeExit")){document.body.classList.remove("storemode");try{window._storeLock&&window._storeLock.release()}catch(_){}renderShop();return}
+  if(e.target.closest("#storeExit")){exitStore();return}
   const md=e.target.closest("[data-mandel]");if(md&&!isKid()){if(W.manual)delete W.manual[md.dataset.mandel];delete W.checked["m:"+md.dataset.mandel];save();renderShop();return}
   const pn=e.target.closest("[data-pann]");if(pn){const c=panRead(),k="r:"+pn.dataset.pann;c[k]=Math.max(1,Math.min(20,(c[k]||1)+ +pn.dataset.d));panWrite(c);renderShop();return}
   const pr=e.target.closest("[data-panrm]");if(pr){const c=panRead();delete c["r:"+pr.dataset.panrm];panWrite(c);renderShop();toast("Recette retirée de la liste");return}
-  const po=e.target.closest("[data-panopen]");if(po){location.href="recettes.html#r="+encodeURIComponent(po.dataset.panopen);return}
+  const po=e.target.closest("[data-panopen]");if(po){e.preventDefault();openRecipeAny(po.dataset.panopen);return}
 });
 document.addEventListener("submit",e=>{const f=e.target.closest("[data-manform]");if(!f)return;e.preventDefault();if(isKid())return;const inp=f.querySelector("input"),t=inp.value.trim();if(!t)return;W.manual=W.manual||{};const cs=f.querySelector("#manCat"),a=cs&&cs.value||guessAisle(t);W.manual[Date.now().toString(36)]=a?{t:t.slice(0,60),a}:t.slice(0,60);save();renderShop();const i2=document.getElementById("manInput");if(i2)i2.focus()});
 // Rayon deviné pendant la saisie (tant qu'on ne l'a pas choisi soi-même)
@@ -4157,6 +4158,7 @@ document.addEventListener("change",e=>{const t=e.target;if(t.matches("[data-qnom
 
 const VIEWS=["aujourdhui","groupe","semaine","batch","gouts","recettes","courses","propositions","historique","admin","mesrecettes","rappels","questionnaire"];
 function route(){
+  if(location.hash!=="#courses")try{exitStore()}catch(e){}
   let v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):location.hash==="#envies"?"propositions":"aujourdhui";
   if(v==="admin"&&!isSuper())v="semaine";if(v==="admin")ADM.load();
   VIEWS.forEach(x=>document.getElementById("v-"+x).hidden=x!==v);
@@ -4186,13 +4188,16 @@ CLOUD.init({apply:reloadFromStorage,sig:{slot:slotSig,week:weekSig}});
 // Bouton retour du téléphone : ferme la fenêtre ouverte (recette, catalogue, mode cuisine…) au lieu de quitter la page
 (()=>{let depth=0,popping=false;
   const ck=()=>document.querySelector(".ck"),ovl=()=>document.getElementById("overlay");
-  const openCount=()=>{let n=0;const o=ovl(),c=ck();if(o&&!o.hidden)n++;if(c&&!c.hidden)n++;return n};
+  const store=()=>document.body.classList.contains("storemode");
+  const openCount=()=>{let n=0;const o=ovl(),c=ck();if(o&&!o.hidden)n++;if(c&&!c.hidden)n++;if(store())n++;return n};
   const closeTop=()=>{const c=ck();if(c&&!c.hidden){const b=c.querySelector("[data-ckclose]");if(b){b.click();return}c.hidden=true;document.documentElement.classList.remove("ck-on");return}
-    const o=ovl();if(o&&!o.hidden){try{closeModal()}catch(e){o.hidden=true;o.innerHTML=""}}};
+    const o=ovl();if(o&&!o.hidden){try{closeModal()}catch(e){o.hidden=true;o.innerHTML=""}return}
+    if(store()){try{exitStore()}catch(e){document.body.classList.remove("storemode")}}};
   const sync=()=>{if(popping)return;const n=openCount();
     while(depth<n){depth++;try{history.pushState({tncov:depth},"",location.href)}catch(e){}}
     if(depth>n){const d=depth-n;depth=n;if(history.state&&history.state.tncov)try{history.go(-d)}catch(e){}}};
-  let t=0;new MutationObserver(()=>{if(!t)t=setTimeout(()=>{t=0;sync()},0)}).observe(document.body,{attributes:true,attributeFilter:["hidden"],subtree:true,childList:true});
+  let t=0;const mo=new MutationObserver(()=>{if(!t)t=setTimeout(()=>{t=0;sync()},0)});mo.observe(document.body,{attributes:true,attributeFilter:["hidden"],subtree:true,childList:true});
+  new MutationObserver(()=>{if(!t)t=setTimeout(()=>{t=0;sync()},0)}).observe(document.body,{attributes:true,attributeFilter:["class"]});
   window.addEventListener("popstate",e=>{const s=(e.state&&e.state.tncov)||0;if(depth>s){popping=true;while(depth>s&&openCount()){depth--;closeTop()}depth=Math.min(depth,openCount());popping=false}});
 })();
 // ---------- Menu « Plus » de la navigation ----------
