@@ -1014,6 +1014,9 @@ body.storemode #shop .hint{font-size:13px}
 .wvalid.ok{border-color:var(--accent);background:var(--accent-soft)}
 .wvalid.warn{border-color:var(--warm);background:var(--warm-soft)}
 .wvalid small{display:inline-block;margin-top:2px}
+#v-semaine.ispast .toolbar,#v-semaine.ispast .helpbox,#v-semaine.ispast .wsettings,#v-semaine.ispast .wvbar,#v-semaine.ispast .wvalid,#v-semaine.ispast .week,#v-semaine.ispast .wsimple,#v-semaine.ispast #propBanner,#v-semaine.ispast #qBanner{display:none!important}
+.pastbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;border-radius:12px;background:var(--warm-soft,#fbeee0)}
+.pastbox .hweek{margin-top:0}.htab a.hlink{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor}.pastmore{margin-top:10px}.pastmore a{color:var(--accent,#1f5f5b)}
 .wvalid .draftbar{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px dashed var(--line,#e5e0d5);font-size:.92em}
 .draftchip{display:inline-block;margin:0 4px;font-size:.8em;line-height:1;cursor:help}
 .kidmode .draftchip,.kidmode [data-dropdrafts]{display:none!important}
@@ -1116,6 +1119,7 @@ html.ov-on .wishfab{display:none}
     </details>
     <div class="wvbar" id="wvbar"></div>
     <div id="wvalid" class="wvalid" aria-live="polite"></div>
+    <div class="pastbox" id="pastbox" hidden></div>
     <div class="week" id="week"></div>
     <div class="wsimple" id="wsimple" hidden></div>
   </section>
@@ -2158,7 +2162,11 @@ function migrateSunday(){
 }
 function save(){try{trackEdit()}catch(e){}try{histNote()}catch(e){}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}cloudChanged()}
 let W;
+// Semaines passées qui ont un menu (de la plus ancienne à la plus récente)
+const pastWeeks=()=>{const n=NOWW(),o=[];Object.keys(S.weeks||{}).forEach(k=>{const w=+k,x=S.weeks[k];if(w<n&&x&&x.plan&&Object.values(x.plan).some(Boolean))o.push(w)});return o.sort((a,b)=>a-b)};
+const isPastW=()=>S.cur<NOWW();
 function useWeek(w){
+  if(w<NOWW()&&pastWeeks().includes(w)){S.cur=w;W=S.weeks[w];W.pin=W.pin||{};W.mode=W.mode||{};W.checked=W.checked||{};W.plan=W.plan||{};try{_seen=weekSig(W)}catch(e){}try{histReset()}catch(e){}return}
   S.cur=Math.max(NOWW(),Math.min(NOWW()+HORIZON-1,w));
   if(!S.weeks[S.cur]){S.weeks[S.cur]={plan:{},mode:{},pin:{},checked:{},shopSess:1};W=S.weeks[S.cur];try{const E=CFG().eaters||{};Object.keys(E).forEach(k=>{if(E[k]&&E[k].skip)W.mode[k]="skip"})}catch(_){}build(S.cur===0?"default":"seed")}
   W=S.weeks[S.cur];W.pin=W.pin||{};W.mode=W.mode||{};W.checked=W.checked||{};W.plan=W.plan||{};if(SLOTS.some(s=>W.plan[s.key]===undefined))build("keep");
@@ -2319,7 +2327,8 @@ const dateOf=i=>dayDate(S.cur,i).toLocaleDateString("fr-FR",{day:"numeric",month
 function renderWeekNav(){
   const t=weekRange(S.cur);
   document.getElementById("weekLabel").textContent=t[0].toUpperCase()+t.slice(1);
-  document.getElementById("prevW").disabled=S.cur<=NOWW();
+  const pw=pastWeeks();document.getElementById("prevW").disabled=!pw.some(w=>w<S.cur);
+  document.getElementById("prevW").title=S.cur<=NOWW()?"Semaine précédente (menus passés, en lecture seule)":"Semaine précédente";
   document.getElementById("nextW").disabled=S.cur>=NOWW()+HORIZON-1;
   const wn=document.getElementById("weekNow");if(wn)wn.hidden=S.cur===NOWW();
 }
@@ -2798,7 +2807,7 @@ function renderDefaults(){
 function refreshAvis(){document.querySelectorAll("[data-avis]").forEach(el=>el.innerHTML=avisInner(el.dataset.avis));if(catKey)renderCatList("m",catKey);renderWeek()}
 function renderFoyer(){const el=document.getElementById("foyer");if(el)el.innerHTML=peopleEditor("foyer",{empty:"Personne n'est encore indiqué. Ajoutez par exemple chaque membre de la famille.",addLabel:"+ Ajouter une personne du groupe"})}
 DIETUI.onChange=(k,soft)=>{if(k!=="foyer")return;const before=JSON.stringify(W.plan);loadFoy();build("keep");const n=Object.keys(W.plan).filter(x=>JSON.parse(before)[x]!==W.plan[x]).length;if(soft){renderWeek();return}renderAll();if(n)toast(n+" repas remplacé"+(n>1?"s":"")+" pour respecter le groupe")};
-function renderAll(){loadFoy();renderCfg();renderDefaults();renderWeekNav();renderWeek();renderBatch();renderRecipes();renderShop();renderPrefs();renderProps();renderRules();renderHistory();try{MINE.render()}catch(e){console.warn(e)}try{renderRappels()}catch(e){console.warn(e)}try{rapUpload()}catch(e){}try{renderToday()}catch(e){console.warn(e)}try{renderQ();qBanner()}catch(e){console.warn(e)}const at=document.getElementById("adminTab");if(at)at.hidden=!isSuper()}
+function renderAll(){loadFoy();renderCfg();renderDefaults();renderWeekNav();renderWeek();try{renderPast()}catch(e){console.warn(e)}renderBatch();renderRecipes();renderShop();renderPrefs();renderProps();renderRules();renderHistory();try{MINE.render()}catch(e){console.warn(e)}try{renderRappels()}catch(e){console.warn(e)}try{rapUpload()}catch(e){}try{renderToday()}catch(e){console.warn(e)}try{renderQ();qBanner()}catch(e){console.warn(e)}const at=document.getElementById("adminTab");if(at)at.hidden=!isSuper()}
 
 // ---------- Confirmation à côté du bouton (Oui / Non) pour les actions qui ne se défont pas ----------
 function askInline(btn,msg,yes){if(!btn||btn.dataset.asking)return;btn.dataset.asking="1";
@@ -3147,24 +3156,36 @@ function rapSet(k,f,v){S.rappels=S.rappels||{};S.rappels[k]=Object.assign({},S.r
 document.addEventListener("click",e=>{const b=e.target.closest("[data-rap]");if(!b)return;const a=b.dataset.rap;if(a==="on")rapEnable();else if(a==="off")rapDisable();else if(a==="test")CLOUD.call("POST","/push/test",{}).then(r=>{rapMsg=r.sent?"Rappel de test envoyé.":"Aucun appareil abonné trouvé : réactivez les rappels.";renderRappels()},err=>{rapMsg=err.message;renderRappels()})});
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset.rapon)rapSet(t.dataset.rapon,"on",t.checked?1:0);else if(t.dataset.raph)rapSet(t.dataset.raph,"h",t.value||"10:00");else if(t.dataset.rapd)rapSet(t.dataset.rapd,"d",+t.value)});
 
+// ---------- Semaine passée affichée dans le planning (lecture seule) ----------
+function renderPast(){
+  const box=document.getElementById("pastbox"),v=document.getElementById("v-semaine");if(!box||!v)return;
+  const past=isPastW();v.classList.toggle("ispast",past);box.hidden=!past;if(!past){box.innerHTML="";return}
+  box.innerHTML=`<div class="pastbar"><span>📖 <b>Semaine passée</b> · en lecture seule. Cliquez sur un plat pour revoir sa recette${isKid()?"":", ou reprenez tout le menu pour la semaine en cours"}.</span></div>`+histWeekHTML(S.cur,true)+`<p class="pastmore"><a class="lnk" href="#historique">Voir toutes les semaines passées</a></p>`;
+}
+document.addEventListener("click",e=>{if(e.target.closest("[data-pastnow]"))goWeek(NOWW())});
+// Dans une vue liée à la semaine, une semaine passée ne se modifie pas : on revient à la semaine en cours
+window.addEventListener("hashchange",()=>{const h=(location.hash||"").slice(1);if(isPastW()&&["courses","batch","recettes"].includes(h)){useWeek(NOWW());renderAll()}});
+
 // ---------- Historique des semaines passées ----------
 function renderHistory(){
   const el=document.getElementById("histbox");if(!el)return;
   const now=NOWW(),ws=[];for(let w=now-1;w>=0;w--){const x=S.weeks[w];if(x&&x.plan&&Object.values(x.plan).some(Boolean))ws.push(w)}
   const head=`<div class="sechead"><h2>Historique</h2><p class="muted">Les semaines passées, en lecture seule. ${isKid()?"":"Un menu qui a plu ? Reprenez-le pour la semaine affichée dans le planning."}</p></div>`;
   if(!ws.length){el.innerHTML=head+`<p class="muted hempty">Rien pour l'instant : chaque semaine terminée viendra se ranger ici.</p>`;return}
-  el.innerHTML=head+ws.map(w=>{const x=S.weeks[w],t=weekRange(w),ok=x.valid&&x.valid.sig===weekSig(x);
+  el.innerHTML=head+ws.map(w=>histWeekHTML(w)).join("");
+}
+function histWeekHTML(w,noTitle){const x=S.weeks[w],t=weekRange(w),ok=x.valid&&x.valid.sig===weekSig(x);
     const rows=ORDER.map(i=>{const cell=wh=>{const k=i+wh,m=(x.mode||{})[k]||"cook";if(m==="skip")return x.note&&x.note[k]?esc(x.note[k]):'<span class="muted">—</span>';
         const r=RB[x.plan[k]];if(!r)return '<span class="muted">—</span>';
         const xs=((x.extra||{})[k]||[]).map(e=>RB[e.id]).filter(Boolean);
-        return esc(shortName(r))+(xs.length?" + "+xs.map(e=>esc(shortName(e))).join(" + "):"")+(m==="rest"?' <span class="muted">(restes)</span>':"")};
+        const ln=y=>`<a class="hlink" href="recettes.html#r=${encodeURIComponent(y.id)}">${esc(shortName(y))}</a>`;
+        return ln(r)+(xs.length?" + "+xs.map(ln).join(" + "):"")+(m==="rest"?' <span class="muted">(restes)</span>':"")};
       return `<tr><th>${DAYS[i]} <small>${dayDate(w,i).getDate()}</small></th><td>${cell("m")}</td><td>${cell("s")}</td></tr>`}).join("");
-    return `<article class="hweek"><header><h3>${t[0].toUpperCase()+t.slice(1)}</h3>${ok?`<span class="mb adm">✅ Validé${x.valid.by?" par "+esc(x.valid.by):""}</span>`:""}${isKid()?"":`<button type="button" class="btn sm" data-hreuse="${w}">Reprendre ce menu</button>`}</header>
-      <table class="htab"><thead><tr><th></th><th>Midi</th><th>Soir</th></tr></thead><tbody>${rows}</tbody></table></article>`}).join("");
-}
+    return `<article class="hweek"><header>${noTitle?"":`<h3>${t[0].toUpperCase()+t.slice(1)}</h3>`}${ok?`<span class="mb adm">✅ Validé${x.valid.by?" par "+esc(x.valid.by):""}</span>`:""}${isKid()?"":`<button type="button" class="btn sm" data-hreuse="${w}">Reprendre ce menu</button>`}</header>
+      <table class="htab"><thead><tr><th></th><th>Midi</th><th>Soir</th></tr></thead><tbody>${rows}</tbody></table></article>`}
 let _reuseArm={w:-1,t:0};
-document.addEventListener("click",e=>{const b=e.target.closest("[data-hreuse]");if(!b||isKid())return;const w=+b.dataset.hreuse,x=S.weeks[w];if(!x)return;
-  askInline(b,"Remplacer la semaine "+weekRange(S.cur)+" par ce menu ?",()=>{const c=JSON.parse(JSON.stringify(x));
+document.addEventListener("click",e=>{const b=e.target.closest("[data-hreuse]");if(!b||isKid())return;const w=+b.dataset.hreuse,x=S.weeks[w];if(!x)return;const tw=Math.max(S.cur,NOWW());
+  askInline(b,"Remplacer la semaine "+weekRange(tw)+" par ce menu ?",()=>{const c=JSON.parse(JSON.stringify(x));if(S.cur!==tw)useWeek(tw);
   W.plan=c.plan||{};W.mode=c.mode||{};W.extra=c.extra||{};W.filt=c.filt||{};W.pin={};SLOTS.forEach(s=>{if(W.plan[s.key])W.pin[s.key]=1});delete W.valid;W.ok={};
   build("keep");save();renderAll();location.hash="#semaine";toast("Menu repris pour la semaine "+weekRange(S.cur))})});
 
@@ -3239,8 +3260,8 @@ document.addEventListener("change",e=>{
   const m=e.target.closest("[data-mode]");
   if(m){setMode(m.dataset.mode,m.value);build("keep");renderAll()}
 });
-document.getElementById("prevW").addEventListener("click",()=>goWeek(S.cur-1));
-document.getElementById("nextW").addEventListener("click",()=>goWeek(S.cur+1));
+document.getElementById("prevW").addEventListener("click",()=>{const n=NOWW();if(S.cur-1>=n)return goWeek(S.cur-1);const p=pastWeeks().filter(w=>w<S.cur);if(p.length)goWeek(p[p.length-1])});
+document.getElementById("nextW").addEventListener("click",()=>{const n=NOWW();if(S.cur>=n)return goWeek(S.cur+1);const p=pastWeeks().filter(w=>w>S.cur);goWeek(p.length?p[0]:n)});
 let _regenArm=0;
 document.getElementById("regen").addEventListener("click",e=>{const nOk=liveSlots().filter(s=>slotOk(s.key)).length;const go=all=>{W.pin={};if(all){W.ok={};delete W.valid}build("random");renderAll();toast("Nouvelle semaine générée"+(nOk&&!all?" · "+nOk+" repas validé"+(nOk>1?"s":"")+" conservé"+(nOk>1?"s":""):"")+" · « Annuler » pour revenir")};if(weekOk())askInline(e.currentTarget,"Le planning est validé. Tout remplacer, y compris les repas validés ?",()=>go(true));else go(false)});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-reroll]");if(!b||isKid())return;e.preventDefault();swap(b.dataset.reroll)});
@@ -4147,7 +4168,7 @@ function route(){
   window.scrollTo(0,0);
 }
 window.addEventListener("hashchange",route);
-migrateSunday();loadFoy();useWeek(S.cur||0);renderAll();route();
+migrateSunday();loadFoy();useWeek(Math.max(S.cur||0,NOWW()));renderAll();route();
 function reloadFromStorage(){
   const cur0=S.cur,sig0=W?weekSig(W):null;
   try{loadMine()}catch(e){}
@@ -4155,7 +4176,7 @@ function reloadFromStorage(){
   // L'ancien réglage « au hasard chaud / froid » est remplacé par le réglage du dé (W.filt)
 try{Object.values(S.weeks||{}).forEach(w=>{if(w&&w.temp)delete w.temp})}catch(e){}
 if(!S.def||S.def.midi==null){const o=S.def||{};S.def={midi:o.l2||2,soir:o.fam||4}}if(S.optN==null)S.optN=2;remapWeeks();
-  migrateSunday();avLoad();loadFoy();useWeek(S.cur||0);renderAll();
+  migrateSunday();avLoad();loadFoy();useWeek(S.cur<NOWW()&&pastWeeks().includes(S.cur)?S.cur:Math.max(S.cur||0,NOWW()));renderAll();
   try{if(!UNDO.some(x=>x.w===S.cur))OPENV[S.cur]=JSON.stringify(W);paintHist()}catch(e){}
   try{if(location.hash==="#admin"&&isSuper()&&document.getElementById("v-admin").hidden)route()}catch(e){}
   if(sig0&&S.cur===cur0&&weekSig(W)!==sig0){const ed=W.edit;toast(ed&&ed.by&&ed.by!==meName()?"Planning mis à jour par "+ed.by:"Planning mis à jour")}
